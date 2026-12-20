@@ -1,0 +1,21 @@
+services:
+  db:
+    image: postgres:18-alpine
+    container_name: buyer-cabinet-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: buyer_cabinet
+      POSTGRES_USER: cabinet
+      POSTGRES_PASSWORD: cabinet_dev_password
+    ports:
+      - "5434:5432"
+    volumes:
+      - buyer_cabinet_pg:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U cabinet -d buyer_cabinet"]
+      interval: 5s
+      timeout: 3s
+      retries: 15
+
+volumes:
+  buyer_cabinet_pg:

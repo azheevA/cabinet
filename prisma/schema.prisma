@@ -1,0 +1,87 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PaymentStatus {
+  UNPAID
+  PAID
+}
+
+enum ProcessingStatus {
+  RECEIVED
+  MATCHING
+  OFFER_READY
+  APPROVED
+}
+
+enum ItemStatus {
+  MATCHED
+  PENDING
+}
+
+model Order {
+  id                String           @id @default(uuid())
+  number            String           @unique
+  paymentStatus     PaymentStatus    @default(UNPAID)
+  processingStatus  ProcessingStatus @default(RECEIVED)
+  currency          String           @default("RUB")
+  processedCount    Int
+  totalCount        Int
+  totalKopecks      Int
+  processingNote    String
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+  payer             Payer?
+  invoice           Invoice?
+  items             OrderItem[]
+
+  @@index([processingStatus, paymentStatus])
+}
+
+model Payer {
+  id          String  @id @default(uuid())
+  orderId     String  @unique
+  name        String
+  inn         String
+  kpp         String
+  address     String
+  email       String
+  isFictional Boolean @default(true)
+  note        String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model Invoice {
+  id          String  @id @default(uuid())
+  orderId     String  @unique
+  number      String
+  filename    String
+  url         String
+  isTraining  Boolean @default(true)
+  note        String
+  order       Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+}
+
+model OrderItem {
+  id                 String     @id @default(uuid())
+  orderId            String
+  position           Int
+  clientName         String
+  supplierName       String?
+  supplierSku        String?
+  quantity           Int
+  unit               String
+  unitPriceKopecks   Int?
+  lineTotalKopecks   Int?
+  shippingEta        String?
+  status             ItemStatus
+  order              Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@unique([orderId, position])
+  @@index([orderId, status])
+}
