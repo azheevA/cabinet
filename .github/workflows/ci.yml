@@ -10,7 +10,8 @@ jobs:
   quality:
     runs-on: ubuntu-24.04
     env:
-      DATABASE_URL: postgresql://cabinet:cabinet_dev_password@localhost:5434/buyer_cabinet?schema=public
+      DATABASE_URL: postgresql://cabinet:cabinet_dev_password@localhost:5734/buyer_cabinet?schema=public
+      DATABASE_URL_UNPOOLED: postgresql://cabinet:cabinet_dev_password@localhost:5734/buyer_cabinet?schema=public
       USE_DEMO_DATA: "true"
     steps:
       - name: Checkout
