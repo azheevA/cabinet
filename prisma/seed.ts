@@ -1,8 +1,6 @@
 import "dotenv/config";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "../src/shared/lib/db/prisma";
 import orderData from "../src/entities/order/model/demo-order.json";
-
-const prisma = new PrismaClient();
 
 async function main() {
   const order = orderData;
@@ -31,13 +29,15 @@ async function main() {
           unitPriceKopecks: item.unitPriceKopecks,
           lineTotalKopecks: item.lineTotalKopecks,
           shippingEta: item.shippingEta,
-          status: item.status.toUpperCase() as "MATCHED" | "PENDING"
-        }))
-      }
-    }
+          status: item.status.toUpperCase() as "MATCHED" | "PENDING",
+        })),
+      },
+    },
   });
 
-  console.info(`Seeded demo order ${order.number} (${order.items.length} rows).`);
+  console.info(
+    `Seeded demo order ${order.number} (${order.items.length} rows).`,
+  );
 }
 
 main()
