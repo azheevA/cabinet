@@ -69,18 +69,12 @@ export function summarizeOrder(order: Pick<Order, "items">): OrderSummary {
 }
 
 export function assertOrderConsistency(order: Order): void {
-  const summary = summarizeOrder(order);
-
   if (order.items.length !== order.totalCount) {
     throw new Error(`Expected ${order.totalCount} order rows, received ${order.items.length}`);
   }
-  if (summary.matchedCount !== order.processedCount) {
-    throw new Error(`Expected ${order.processedCount} matched rows, received ${summary.matchedCount}`);
-  }
-  if (summary.totalKopecks !== order.totalKopecks) {
-    throw new Error(`Expected ${order.totalKopecks} kopecks, received ${summary.totalKopecks}`);
-  }
 
+  // Validate each row before checking aggregates so the error points to the
+  // malformed item instead of reporting only a secondary order-total mismatch.
   for (const item of order.items) {
     if (item.status === "pending" && (item.lineTotalKopecks !== null || item.unitPriceKopecks !== null)) {
       throw new Error(`Pending item ${item.id} must not contain a price or line total`);
@@ -91,5 +85,14 @@ export function assertOrderConsistency(order: Order): void {
     if (item.status === "matched" && item.lineTotalKopecks !== item.quantity * item.unitPriceKopecks!) {
       throw new Error(`Item ${item.id} line total does not match quantity × unit price`);
     }
+  }
+
+  const summary = summarizeOrder(order);
+
+  if (summary.matchedCount !== order.processedCount) {
+    throw new Error(`Expected ${order.processedCount} matched rows, received ${summary.matchedCount}`);
+  }
+  if (summary.totalKopecks !== order.totalKopecks) {
+    throw new Error(`Expected ${order.totalKopecks} kopecks, received ${summary.totalKopecks}`);
   }
 }

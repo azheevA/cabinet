@@ -42,6 +42,11 @@ describe("demo order data", () => {
     };
     expect(() => assertOrderConsistency(malformed)).toThrow(/line total/);
   });
+
+  it("rejects an incorrect aggregate total after row validation", () => {
+    const malformed: Order = { ...order, totalKopecks: 1 };
+    expect(() => assertOrderConsistency(malformed)).toThrow(/Expected 1 kopecks/);
+  });
 });
 
 describe("buyer-facing processing states", () => {
