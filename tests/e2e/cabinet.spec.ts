@@ -80,3 +80,28 @@ test.describe("mobile layout", () => {
     ).toBeVisible();
   });
 });
+
+
+test.describe("navigation and accessibility", () => {
+  test("exposes the matched-item progress to assistive technology", async ({ page }) => {
+    await page.goto("/");
+    const progress = page.getByRole("progressbar", { name: "Подобрано товарных позиций" });
+    await expect(progress).toHaveAttribute("aria-valuenow", "9");
+    await expect(progress).toHaveAttribute("aria-valuemax", "10");
+  });
+
+  test("provides section navigation on mobile", async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto("/");
+    const navigation = page.getByRole("navigation", { name: "Навигация по кабинету" });
+    await expect(navigation).toBeVisible();
+    await navigation.getByRole("link", { name: "Документы" }).click();
+    await expect(page).toHaveURL(/#documents$/);
+  });
+
+  test("keeps the document and payer sections reachable from the page navigation", async ({ page }) => {
+    await page.goto("/");
+    await expect(page.locator("#documents")).toBeAttached();
+    await expect(page.locator("#payer")).toBeAttached();
+  });
+});

@@ -13,13 +13,14 @@ export function OrderProcess({ status, onApprove }: { status: ProcessingStatus; 
         ? "Подтвердите 9 доступных позиций или дождитесь подбора оставшегося товара."
         : "После согласования можно перейти к оплате. Отгрузка начнётся после её подтверждения.";
 
-  const stageLabel = status === "APPROVED" ? "3 из 3 этапов" : status === "OFFER_READY" ? "Предложение" : status === "RECEIVED" ? "Получена" : "В работе";
+  const stageLabel = status === "APPROVED" ? "Согласовано" : status === "OFFER_READY" ? "Нужно решение" : status === "RECEIVED" ? "Получена" : "В работе";
+  const stageTone = status === "APPROVED" ? "green" : status === "OFFER_READY" ? "amber" : "blue";
 
   return (
     <Card className="workflow-card">
       <div className="card-heading-row">
         <div><p className="eyebrow">ПРОЦЕСС ОБРАБОТКИ</p><h2>Как продвигается заявка</h2></div>
-        <Badge tone="blue">{stageLabel}</Badge>
+        <Badge tone={stageTone}>{stageLabel}</Badge>
       </div>
       <OrderTimeline status={status} />
       <div className="workflow-card__next">

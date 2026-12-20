@@ -9,6 +9,9 @@ export function OrderHero({ order, summary, status }: {
   status: ProcessingStatus;
 }) {
   const presentation = processingPresentation[status];
+  const completion = order.totalCount > 0
+    ? Math.round((summary.matchedCount / order.totalCount) * 100)
+    : 0;
 
   return (
     <section className="order-hero" aria-labelledby="order-title">
@@ -24,8 +27,21 @@ export function OrderHero({ order, summary, status }: {
           <div><span>Подобрано</span><strong>{summary.matchedCount} <small>из {order.totalCount}</small></strong></div>
           <div><span>Счёт</span><strong>{order.invoice.number}</strong></div>
         </div>
+        <div className="order-hero__completion">
+          <div className="order-hero__completion-copy"><span>Подбор позиций</span><strong>{completion}%</strong></div>
+          <div
+            className="order-hero__progress"
+            role="progressbar"
+            aria-label="Подобрано товарных позиций"
+            aria-valuemin={0}
+            aria-valuemax={order.totalCount}
+            aria-valuenow={summary.matchedCount}
+          >
+            <span style={{ width: `${completion}%` }} />
+          </div>
+        </div>
       </div>
-      <div className="order-hero__status">
+      <div className="order-hero__status" aria-live="polite" aria-atomic="true">
         <div className="order-hero__status-top"><span className="status-orb"><RefreshCw size={17} /></span><span>ТЕКУЩИЙ ЭТАП</span></div>
         <h3>{presentation.title}</h3>
         <p>{presentation.description}</p>

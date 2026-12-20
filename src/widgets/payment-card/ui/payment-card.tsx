@@ -1,4 +1,4 @@
-import { FileDown, ShieldCheck, Wallet } from "lucide-react";
+import { FileDown, FileText, ShieldCheck, Wallet } from "lucide-react";
 import type { OrderInvoice, PaymentStatus } from "@/entities/order";
 import { Badge, Card } from "@/shared/ui";
 
@@ -15,8 +15,13 @@ export function PaymentCard({ status, invoice }: { status: PaymentStatus; invoic
       <p>{paid
         ? "В демонстрации платёж отмечен как полученный. В реальной системе статус пришёл бы из учётной системы или банка."
         : "Скачайте учебный счёт. Оплата — отдельный этап и не меняет статус обработки заявки."}</p>
+      <div className="payment-card__document">
+        <span className="payment-card__document-icon"><FileText size={17} /></span>
+        <span className="payment-card__document-copy"><small>Номер счёта</small><strong>{invoice.number}</strong></span>
+        <span className="payment-card__filetype">PDF · 1 стр.</span>
+      </div>
       <a className="button button--secondary payment-card__download" href={invoice.url} download="invoice-demo-853933.pdf">
-        <FileDown size={16} /> Скачать счёт PDF <span>PDF · 1 стр.</span>
+        <FileDown size={17} /> Скачать счёт PDF
       </a>
       <div className="payment-card__foot"><ShieldCheck size={14} /> {invoice.note}</div>
     </Card>

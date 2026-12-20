@@ -24,8 +24,8 @@ export function ScenarioControls({
       <div className="scenario-panel__heading">
         <span className="scenario-panel__icon"><FlaskConical size={17} /></span>
         <div>
-          <h2 id="scenario-title">Проверка состояний</h2>
-          <p>Переключатель для демонстрации интерфейса</p>
+          <h2 id="scenario-title">Демонстрация сценариев</h2>
+          <p>Переключайте состояния для проверки интерфейса</p>
         </div>
       </div>
       <div className="scenario-panel__controls">
@@ -49,7 +49,7 @@ export function ScenarioControls({
           <option value="paid">Оплачено · демо</option>
         </select>
       </div>
-      <p className="scenario-panel__note"><Info size={14} /> Это локальная симуляция: переключение не изменяет заказ в учётной системе и не отправляет данные.</p>
+      <p className="scenario-panel__note"><Info size={14} /> Демонстрационный режим: изменения видны только в этом окне, не сохраняются в базе и не отправляются компании.</p>
     </section>
   );
 }

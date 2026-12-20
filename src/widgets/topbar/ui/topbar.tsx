@@ -1,4 +1,3 @@
-import { ChevronDown } from "lucide-react";
 import { Badge } from "@/shared/ui";
 
 export function Topbar({ payerName }: { payerName: string }) {
@@ -8,9 +7,8 @@ export function Topbar({ payerName }: { payerName: string }) {
       <div className="topbar__right">
         <Badge tone="amber">Демонстрационные данные</Badge>
         <span className="topbar__divider" />
-        <span className="topbar__avatar">УП</span>
-        <span className="topbar__payer">{payerName}</span>
-        <ChevronDown size={15} className="topbar__chevron" />
+        <span className="topbar__avatar" aria-hidden="true">УП</span>
+        <span className="topbar__payer" title={payerName}>{payerName}</span>
       </div>
     </header>
   );

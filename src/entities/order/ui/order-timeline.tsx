@@ -22,13 +22,14 @@ export function OrderTimeline({ status }: { status: ProcessingStatus }) {
       {stages.map((stage, index) => {
         const complete = index < progress;
         const active = index === progress && progress < stages.length;
+        const current = active || (status === "APPROVED" && index === stages.length - 1);
 
         return (
           <li className={`timeline__step ${complete ? "is-complete" : ""} ${active ? "is-active" : ""}`} key={stage.id}>
             <span className="timeline__marker" aria-hidden="true">
               {complete ? <Check size={15} strokeWidth={2.6} /> : active ? <LoaderCircle size={15} /> : <Circle size={11} />}
             </span>
-            <span className="timeline__copy">
+            <span className="timeline__copy" aria-current={current ? "step" : undefined}>
               <span className="timeline__label">{stage.label}</span>
               <span className="timeline__hint">{stage.hint}</span>
             </span>

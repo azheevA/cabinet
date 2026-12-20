@@ -91,8 +91,8 @@ export function BuyerCabinetPage() {
           <div className="items-section">
             <SectionHeading
               eyebrow="СОСТАВ ЗАЯВКИ"
-              title="Подобранные товары"
-              description="Сравните исходный запрос с предложением поставщика по каждой позиции."
+              title="Товары в заявке"
+              description="Сопоставление вашего запроса с предложениями поставщиков по каждой позиции."
               action={<span className="items-counter"><Package size={15} /> {summary.matchedCount} подобрано <span>·</span> {summary.pendingCount} в работе</span>}
             />
             <Card className="items-card">
