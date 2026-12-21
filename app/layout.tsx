@@ -2,26 +2,76 @@ import type { Metadata, Viewport } from "next";
 import { QueryProvider } from "@/shared/providers/query-provider";
 import "./globals.css";
 
+const siteUrl = "https://buyer-cabinet-five.vercel.app";
+const siteName = "Кабинет покупателя";
+const pageTitle = "Кабинет покупателя — управление заказами и закупками";
+const description =
+  "Просматривайте заявки и статусы, сравнивайте предложения поставщиков, распределяйте объёмы и формируйте черновики заказов в одном интерфейсе.";
+const socialImage = "/og/buyer-cabinet.png";
+
 export const metadata: Metadata = {
-  title: "Кабинет покупателя — Снабжение",
-  description: "Статус обработки заявки № 853933, подбор товаров поставщиков, предварительная стоимость и учебный PDF-счёт.",
-  applicationName: "Кабинет покупателя",
-  robots: { index: false, follow: false },
+  metadataBase: new URL(siteUrl),
+  title: {
+    default: pageTitle,
+    template: "%s | Кабинет покупателя",
+  },
+  description,
+  applicationName: siteName,
+  category: "business",
+  keywords: [
+    "кабинет покупателя",
+    "управление закупками",
+    "управление заказами",
+    "сравнение предложений поставщиков",
+    "B2B procurement",
+  ],
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+    googleBot: {
+      index: true,
+      follow: true,
+      "max-image-preview": "large",
+      "max-snippet": -1,
+      "max-video-preview": -1,
+    },
+  },
   openGraph: {
-    title: "Кабинет покупателя — Снабжение",
-    description: "Заявка, предложение поставщиков и документы в одном месте.",
     type: "website",
-    locale: "ru_RU"
-  }
+    locale: "ru_RU",
+    url: "/",
+    siteName,
+    title: pageTitle,
+    description,
+    images: [
+      {
+        url: socialImage,
+        width: 1200,
+        height: 630,
+        alt: "Кабинет покупателя — управление заказами и закупками",
+      },
+    ],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: pageTitle,
+    description,
+    images: [socialImage],
+  },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#f5f7fb",
+  themeColor: "#18395f",
   width: "device-width",
-  initialScale: 1
+  initialScale: 1,
 };
 
-export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+export default function RootLayout({
+  children,
+}: Readonly<{ children: React.ReactNode }>) {
   return (
     <html lang="ru">
       <body>
