@@ -16,7 +16,7 @@
 
 ### Текущий статус Procurement Persistence
 
-Этапы 1 и 2A применены локально и прошли CI. Пакет 2B подготовлен, но ещё не подтверждён локальным применением и CI. Production migrations/deploy для этих этапов не выполнялись.
+Этапы 1, 2A и 2B применены пользователем к локальной PostgreSQL и прошли полный CI. Этап 2B зафиксирован в локальном Git commit `fdbcefb` (`Add persistent procurement requests`). Пакет 2C подготовлен в текущем snapshot и ожидает локального применения, миграции и CI. Production migrations/deploy для persistence-этапов не выполнялись.
 
 ### Подтверждённые проверки Production
 
@@ -131,9 +131,11 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 
 - `Organization` и `Supplier` — организационная основа и справочник реальных поставщиков;
 - `Order`, `Payer`, `Invoice`, `OrderItem` — исходная заявка и связанные документы;
-- `ProcurementRequest`, `ProcurementRequestItem` — постоянный закупочный цикл и снимки запрошенных позиций.
+- `ProcurementRequest`, `ProcurementRequestItem` — постоянный закупочный цикл и снимки запрошенных позиций;
+- `SupplierOffer`, `OfferRevision` — предложение реального поставщика и неизменяемые версии коммерческих условий;
+- `ProcurementAllocation` — выбранное количество из конкретной версии предложения для конкретной закупочной позиции.
 
-Основные enum: `PaymentStatus`, `ProcessingStatus`, `ItemStatus`, `ProcurementRequestStatus`.
+Основные enum: `PaymentStatus`, `ProcessingStatus`, `ItemStatus`, `ProcurementRequestStatus`, `SupplierOfferStatus`, `OfferCompatibility`.
 
 ### Идентификаторы исходных позиций
 
@@ -173,9 +175,25 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 
 Миграция создаёт начальный цикл №1 и snapshots только для известной учебной заявки №853933 и демонстрационной организации. Другие заказы автоматически не переводятся в закупку. `prisma/seed.ts` идемпотентно поддерживает этот учебный цикл и его позиции; поставщики и предложения из training fixtures не записываются в БД.
 
+### SupplierOffer, OfferRevision и ProcurementAllocation
+
+Миграция `20261221193000_add_supplier_offers_revisions_allocations` добавляет постоянные коммерческие предложения и выбранные распределения:
+
+- `SupplierOffer` принадлежит одной `Organization`, одной `ProcurementRequestItem` и одному реальному `Supplier`; составные FK и отдельные tenant columns/checks не позволяют связать сущности разных организаций;
+- статус предложения: `ACTIVE` или `WITHDRAWN`; identity-поля предложения нельзя переносить на другую организацию, закупочную позицию или организацию-поставщика;
+- `OfferRevision` хранит неизменяемый snapshot коммерческих условий: наименование товара, SKU, цену в копейках, доступный остаток, минимальную партию, срок отгрузки, срок действия в днях, compatibility и рекомендацию;
+- номера редакций последовательные и уникальные в рамках `SupplierOffer`; новая редакция добавляется INSERT, старые версии нельзя UPDATE/DELETE;
+- `ProcurementAllocation` ссылается на конкретные `SupplierOffer` и `OfferRevision`, поэтому последующее изменение цены создаёт новую редакцию и не меняет исторически выбранную цену;
+- уникальность `(organizationId, procurementRequestItemId, supplierOfferId)` запрещает дублировать одно предложение в распределении одной позиции;
+- PostgreSQL trigger сериализует изменения распределений блокировкой строки `ProcurementRequestItem` и проверяет общую потребность, остаток поставщика, минимальную партию, срок действия редакции и открытый статус закупочного цикла;
+- предложение с существующим распределением нельзя отозвать, пока распределение не удалено; withdrawn offer нельзя реактивировать — для нового предложения создаётся новая запись;
+- snapshot-поля `ProcurementRequestItem` защищены от изменения; изменённая потребность должна оформляться новым закупочным циклом. Повторный demo seed с неизменившимся fixture остаётся идемпотентным; если значения snapshot изменились, seed завершится ошибкой вместо переписывания истории.
+
+Миграция 2C не создаёт Supplier / SupplierOffer / OfferRevision / ProcurementAllocation из `demo-offers.ts` и не импортирует training fixtures в коммерческие таблицы.
+
 ### Что ещё не персистентно
 
-`SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` пока не реализованы в Prisma. Текущие предложения, распределения и черновики заказов остаются демонстрационными данными в React state.
+`SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` пока не реализованы в Prisma. Текущие предложения, распределения, запросы альтернатив и черновики заказов в Procurement Workspace по-прежнему работают через React state: миграция 2C создаёт DB-модели, но UI и серверные операции ещё не подключены к ним.
 
 ### Prisma 7 configuration
 
@@ -216,26 +234,26 @@ bun run ci
 
 ## 6. Тесты и CI
 
-Последний подтверждённый пользователем полный локальный `bun run ci` выполнен после применения пакета 2A:
+Последний подтверждённый пользователем полный локальный `bun run ci` выполнен после применения пакета 2B:
 
 | Проверка                        |     Результат |
 | ------------------------------- | ------------: |
-| Unit                            |     64 passed |
+| Unit                            |     69 passed |
 | Integration                     |      6 passed |
 | Playwright E2E                  |     15 passed |
-| Всего автоматизированных тестов | **85 passed** |
+| Всего автоматизированных тестов | **90 passed** |
 | Prisma generate                 |          PASS |
 | TypeScript (`tsc --noEmit`)     |          PASS |
 | ESLint (`--max-warnings=0`)     |          PASS |
 | Next.js 16.5.1 production build |          PASS |
 
-Миграция `20261221183000_add_organizations_and_suppliers` также успешно применена пользователем к локальной PostgreSQL `localhost:5734`.
+Миграции `20261221183000_add_organizations_and_suppliers` и `20261221190000_add_procurement_requests` успешно применены пользователем к локальной PostgreSQL `localhost:5734`. Seed 2B выполнен успешно: demo order 853933, 10 rows.
 
 Интеграционный тест `GET /api/health > returns 503 when PostgreSQL cannot be reached` намеренно пишет `Database readiness check failed Error` в stderr. Это ожидаемый вывод теста, сам тест проходит успешно.
 
 Маршруты production build в последнем выводе включали `/`, `/_not-found`, `/api/health`, `/api/orders/[number]`, `/apple-icon.png`, `/icon.svg`, `/robots.txt`, `/sitemap.xml`.
 
-Пакет 2B ещё не прогнан пользователем через Prisma generate / migration deploy / полный CI. При будущих изменениях ориентироваться на фактический вывод тестов, а не на устаревшие цифры из более ранних handoff.
+Пакет 2B подтверждён пользователем: Prisma generate, migration deploy, seed и полный CI завершились успешно. Пакет 2C ещё ожидает локального Prisma validation / generate, migration deploy и полного CI. При будущих изменениях ориентироваться на фактический вывод тестов, а не на устаревшие цифры из более ранних handoff.
 
 ## 7. Git и текущее состояние веток
 
@@ -247,6 +265,7 @@ bun run ci
 - Текущая рабочая ветка: **`feat/procurement-persistence`**.
 - Ветка создана от актуальной локальной `main` после `git fetch cabinet` и `git pull --ff-only cabinet main`.
 - При создании `feat/procurement-persistence` `git status -sb` показал чистую рабочую директорию.
+- Последний подтверждённый локальный commit в feature branch после этапа 2B: `fdbcefb Add persistent procurement requests`.
 - Файл `cabinet.zip` был вынесен из корня проекта в родительский каталог (`..\cabinet.zip`); не добавлять архив в Git.
 
 Полезные недавние коммиты:
@@ -336,23 +355,29 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 2. В Prisma добавлены `Organization` и `Supplier`; существующие `Order` привязаны к организации.
 3. В Prisma добавлены `ProcurementRequest` и `ProcurementRequestItem` с составными FK и защитой source-order consistency.
 4. Для известной учебной заявки №853933 предусмотрен начальный закупочный цикл №1 и 10 snapshot-позиций.
-5. Seed идемпотентно обновляет только демонстрационную организацию, исходную заявку и её цикл №1. Он не создаёт фиктивные Supplier / SupplierOffer records.
+5. В Prisma добавлены `SupplierOffer`, `OfferRevision` и `ProcurementAllocation` с tenant-scoped FK, immutable revisions и транзакционно-безопасной проверкой лимитов allocation на уровне PostgreSQL triggers.
+6. Seed идемпотентно поддерживает только демонстрационную организацию, исходную заявку и её цикл №1. Он не создаёт фиктивные Supplier / SupplierOffer records.
 
 ### Текущие ограничения
 
 - Авторизация, пользователи и роли ещё не реализованы.
 - Публичные write API для закупок отсутствуют.
-- `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, `SupplierPurchaseOrder`, `SupplierPurchaseOrderItem` ещё не persistent-модели.
-- Существующие учебные offers, allocations, alternative requests и purchase-order drafts остаются в React state.
+- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` ещё не persistent-модели.
+- Реальные Supplier / SupplierOffer / OfferRevision / ProcurementAllocation не загружаются из текущих training fixtures; демонстрационные offers, allocations, alternative requests и purchase-order drafts по-прежнему существуют только в React state.
+- UI и серверные операции ещё не подключены к новым коммерческим DB-моделям.
+- Пакет 2C подготовлен, но его локальное применение и полный CI ещё должен подтвердить пользователь.
 - Миграции и CI выполняются локально. Не запускать новые миграции на Neon / Production без отдельного согласования.
-- Handoff отстаёт от кода в некоторых исторических разделах; при расхождении источником истины считать текущую Prisma schema, SQL migration и фактический вывод тестов.
+- При расхождении документации источником истины считать текущую Prisma schema, SQL migration и фактический вывод тестов.
 
 ### Правила для следующих этапов
 
 - Все FK между закупочными сущностями должны включать tenant boundary через `organizationId` или composite FK к родительской сущности с проверенной организацией.
 - `ProcurementRequestItem` должен ссылаться на исходный `OrderItem` по `databaseId` / UUID, не по `position`.
 - Один исходный заказ может иметь несколько procurement cycles; номер цикла уникален в рамках пары organization + order.
-- Snapshot поля `clientName`, `requestedQuantity`, `unit`, `position` фиксируют исходную потребность на момент создания закупочного цикла.
+- Snapshot поля `clientName`, `requestedQuantity`, `unit`, `position` фиксируют исходную потребность на момент создания закупочного цикла и защищены от изменения; новые условия оформлять новым циклом.
+- `OfferRevision` append-only: изменившиеся коммерческие условия всегда создаются новой редакцией.
+- `ProcurementAllocation` должна ссылаться на точную редакцию; не переписывать цену у уже выбранной версии.
+- Все allocation limits проверять в транзакции; PostgreSQL trigger блокирует строку закупочной позиции и проверяет совокупное количество.
 - Не создавать реальные Supplier / offers из `demo-offers.ts`; training fixtures никогда не должны молча становиться коммерческими данными.
 - Не удалять и не пересоздавать существующие `Order`, `OrderItem`, `Payer`, `Invoice`.
 
@@ -379,17 +404,16 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 - Этап 1 — разделение числового UI ID и UUID `OrderItem`: PATCH применён пользователем, полный CI прошёл.
 - Этап 2A — `Organization`, `Supplier`, `Order.organizationId`: миграция `20261221183000_add_organizations_and_suppliers` применена пользователем к локальной PostgreSQL; полный `bun run ci` прошёл (64 unit + 6 integration + 15 E2E = 85 тестов).
-- Этап 2B — схема `ProcurementRequest` / `ProcurementRequestItem`, миграция `20261221190000_add_procurement_requests`, seed и migration contract tests подготовлены в текущем пакете. Локальное применение миграции, Prisma validation/generate и полный CI ещё должен подтвердить пользователь.
+- Этап 2B — `ProcurementRequest` / `ProcurementRequestItem`: миграция `20261221190000_add_procurement_requests` применена пользователем к локальной PostgreSQL; seed выполнен, полный `bun run ci` прошёл (69 unit + 6 integration + 15 E2E = 90 тестов). Последний подтверждённый commit: `fdbcefb`.
+- Этап 2C — схема `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, migration `20261221193000_add_supplier_offers_revisions_allocations` и migration contract tests подготовлены в текущем пакете; локальное применение и CI ещё ожидаются.
 
 ### Следующие этапы
 
-1. Применить и проверить 2B только на локальной PostgreSQL `127.0.0.1:5734`.
-2. После успешного CI перейти к `SupplierOffer` и `OfferRevision`: реальные предложения принадлежат конкретному Supplier и закупочной позиции; цены/условия версионируются.
-3. Добавить `ProcurementAllocation` с проверками принадлежности offer к той же procurement line и контроля количества.
-4. Добавить `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` с immutable snapshot согласованных условий.
-5. Реализовать защищённые серверные операции и организационный контекст до открытия публичных write endpoints.
-6. Подключить Procurement Workspace к persistent API вместо React demo state.
-7. Только после локальной миграции, CI, Preview-проверки и явного решения рассматривать deployment / миграции на Production.
+1. Применить и проверить 2C только на локальной PostgreSQL `127.0.0.1:5734`.
+2. Добавить `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` с immutable snapshot выбранных редакций и согласованных условий.
+3. Реализовать защищённые серверные операции, организационный контекст и аудит до открытия публичных write endpoints.
+4. Подключить Procurement Workspace к persistent API вместо React demo state; не импортировать training fixtures в коммерческие таблицы.
+5. Только после локальной миграции, CI, Preview-проверки и явного решения рассматривать deployment / миграции на Production.
 
 ## 13. Ключевые подтверждённые результаты
 
@@ -400,5 +424,6 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 - Первый persistence-пакет (UUID `OrderItem`) прошёл полный локальный `bun run ci`: 60 unit + 6 integration + 15 E2E = 81 тест.
 - Пакет 2A применён пользователем к локальной PostgreSQL: migration `20261221183000_add_organizations_and_suppliers` завершилась успешно.
 - После 2A полный локальный `bun run ci` прошёл: 64 unit + 6 integration + 15 E2E = 85 тестов; Prisma generate, TypeScript, ESLint и Next.js production build — PASS.
-- Пакет 2B подготовлен: `ProcurementRequest`, `ProcurementRequestItem`, guarded demo backfill, idempotent demo seed и migration contract tests. Его локальная проверка пользователем ещё ожидается.
-- Procurement Workspace всё ещё является demo UI: постоянные offers, allocations и supplier purchase orders ещё не реализованы.
+- Пакет 2B применён пользователем: `ProcurementRequest`, `ProcurementRequestItem`, guarded demo backfill и idempotent demo seed; полный CI — 90/90 тестов.
+- Пакет 2C подготовлен: `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, immutable snapshots/revisions и DB-level allocation guards. Локальное применение пользователем ещё ожидается.
+- Procurement Workspace всё ещё является demo UI: новые коммерческие DB-модели пока не подключены к persistent API; supplier purchase orders ещё не реализованы.
