@@ -5,7 +5,7 @@ import {
   summarizeOrder,
   type Order
 } from "../../src/entities/order/model/types";
-import { processingPresentation } from "../../src/entities/order/model/selectors";
+import { getOrderProgress, processingPresentation } from "../../src/entities/order/model/selectors";
 
 const order = orderData as Order;
 
@@ -49,6 +49,16 @@ describe("demo order data", () => {
   });
 });
 
+describe("order progress selector", () => {
+  it("returns the matched and pending counts and priced total", () => {
+    expect(getOrderProgress(order)).toEqual({
+      matchedCount: 9,
+      pendingCount: 1,
+      totalKopecks: 13_178_600,
+    });
+  });
+});
+
 describe("buyer-facing processing states", () => {
   it("describes all four processing stages in customer language", () => {
     expect(processingPresentation.RECEIVED.title).toBe("Заявка получена");
@@ -65,5 +75,54 @@ describe("buyer-facing processing states", () => {
   it("explains that only the nine matched items can be approved", () => {
     expect(processingPresentation.OFFER_READY.description).toContain("9 подобранных позиций");
     expect(processingPresentation.APPROVED.description).toContain("Десятая позиция");
+  });
+});
+
+describe("order consistency boundary cases", () => {
+  it("rejects a mismatch between totalCount and the actual rows", () => {
+    const malformed: Order = { ...order, items: order.items.slice(1) };
+
+    expect(() => assertOrderConsistency(malformed)).toThrow(
+      "Expected 10 order rows, received 9",
+    );
+  });
+
+  it("rejects a pending row that accidentally has a price", () => {
+    const malformed: Order = {
+      ...order,
+      items: order.items.map((item) =>
+        item.status === "pending"
+          ? { ...item, unitPriceKopecks: 100, lineTotalKopecks: 400 }
+          : item,
+      ),
+    };
+
+    expect(() => assertOrderConsistency(malformed)).toThrow(
+      /must not contain a price or line total/,
+    );
+  });
+
+  it.each([
+    ["unit price", { unitPriceKopecks: null }],
+    ["line total", { lineTotalKopecks: null }],
+  ] as const)("rejects a matched row without its %s", (_field, patch) => {
+    const malformed: Order = {
+      ...order,
+      items: order.items.map((item) =>
+        item.id === 1 ? { ...item, ...patch } : item,
+      ),
+    };
+
+    expect(() => assertOrderConsistency(malformed)).toThrow(
+      /must contain a price and line total/,
+    );
+  });
+
+  it("rejects a processedCount that differs from the matched row count", () => {
+    const malformed: Order = { ...order, processedCount: 8 };
+
+    expect(() => assertOrderConsistency(malformed)).toThrow(
+      "Expected 8 matched rows, received 9",
+    );
   });
 });

@@ -2,6 +2,7 @@ import { RefreshCw } from "lucide-react";
 import type { Order, OrderSummary, ProcessingStatus } from "@/entities/order";
 import { processingPresentation } from "@/entities/order";
 import { Badge } from "@/shared/ui";
+import { formatMoney } from "@/shared/lib/format";
 
 export function OrderHero({ order, summary, status }: {
   order: Order;
@@ -26,6 +27,13 @@ export function OrderHero({ order, summary, status }: {
           <div><span>Позиций в заявке</span><strong>{order.totalCount}</strong></div>
           <div><span>Подобрано</span><strong>{summary.matchedCount} <small>из {order.totalCount}</small></strong></div>
           <div><span>Счёт</span><strong>{order.invoice.number}</strong></div>
+        </div>
+        <div className="order-hero__estimate">
+          <div>
+            <span>Оценено по подобранным позициям</span>
+            <strong>{formatMoney(summary.totalKopecks)}</strong>
+          </div>
+          <small>{summary.matchedCount} из {order.totalCount} позиций · необработанные строки не включены</small>
         </div>
         <div className="order-hero__completion">
           <div className="order-hero__completion-copy"><span>Подбор позиций</span><strong>{completion}%</strong></div>

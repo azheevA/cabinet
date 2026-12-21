@@ -19,3 +19,7 @@ services:
 
 volumes:
   buyer_cabinet_pg:
+
+networks:
+  default:
+    name: buyer-cabinet

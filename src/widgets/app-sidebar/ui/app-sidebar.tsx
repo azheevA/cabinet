@@ -1,4 +1,4 @@
-import { CircleHelp, FileText, LayoutDashboard, Package, ShieldCheck, UserRound } from "lucide-react";
+import { Boxes, CircleHelp, FileText, LayoutDashboard, Package, ShieldCheck, UserRound } from "lucide-react";
 
 export function AppSidebar() {
   return (
@@ -13,6 +13,7 @@ export function AppSidebar() {
           <a className="sidebar-nav__link sidebar-nav__link--active" href="#application" aria-current="page" title="Мои заявки">
             <LayoutDashboard size={18} /> <span>Мои заявки</span><span className="sidebar-nav__count">1</span>
           </a>
+          <a className="sidebar-nav__link" href="#procurement" title="Управление закупкой"><Boxes size={18} /><span>Закупка</span></a>
           <a className="sidebar-nav__link" href="#documents" title="Документы"><FileText size={18} /><span>Документы</span></a>
           <a className="sidebar-nav__link" href="#payer" title="Реквизиты"><UserRound size={18} /><span>Реквизиты</span></a>
         </nav>
@@ -30,6 +31,9 @@ export function AppSidebar() {
       <nav className="mobile-nav" aria-label="Навигация по кабинету">
         <a className="mobile-nav__link" href="#application" aria-current="page">
           <LayoutDashboard size={19} /><span>Заявка</span>
+        </a>
+        <a className="mobile-nav__link" href="#procurement">
+          <Boxes size={19} /><span>Закупка</span>
         </a>
         <a className="mobile-nav__link" href="#documents">
           <FileText size={19} /><span>Документы</span>

@@ -644,3 +644,264 @@ a:focus-visible, button:focus-visible, select:focus-visible { outline: none; box
   .mobile-item__facts { grid-template-columns: repeat(3,minmax(0,1fr)); gap: 5px; }
   .mobile-item__facts strong { font-size: 11px; }
 }
+
+/* Procurement workspace — comparison, buyer allocations and supplier draft orders. */
+#procurement { scroll-margin-top: 92px; }
+.procurement-section { display: grid; gap: 16px; margin-top: 34px; }
+.procurement-section__heading { align-items: flex-end; margin-bottom: 0; }
+.procurement-section__heading-actions { display: flex; align-items: center; gap: 8px; }
+.procurement-section__heading .badge { flex: 0 0 auto; }
+.procurement-demo-notice { display: flex; align-items: flex-start; gap: 11px; padding: 13px 15px; color: #806638; background: #fff9ed; border: 1px solid #f0e2c7; border-radius: 12px; }
+.procurement-demo-notice > svg { flex: 0 0 auto; margin-top: 2px; color: #b28742; }
+.procurement-demo-notice p { margin: 0; font-size: 12px; line-height: 1.55; }
+.procurement-demo-notice b { color: #705222; }
+.procurement-metrics { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.procurement-metric { display: flex; min-width: 0; flex-direction: column; gap: 5px; padding: 15px 17px; }
+.procurement-metric > span { color: #72849a; font-size: 11px; font-weight: 650; }
+.procurement-metric > strong { color: #203d59; font-size: 25px; font-weight: 800; letter-spacing: -.7px; }
+.procurement-metric > strong small { color: #8797a8; font-size: 14px; font-weight: 650; }
+.procurement-metric > small { color: #8796a7; font-size: 10px; line-height: 1.45; }
+.procurement-metric--total > strong { color: #24744f; }
+.procurement-layout { display: grid; grid-template-columns: minmax(0,1.55fr) minmax(290px,.75fr); align-items: start; gap: 16px; }
+.procurement-items, .procurement-basket { min-width: 0; padding: 18px; background: #fff; border: 1px solid #e4eaf1; border-radius: 15px; box-shadow: var(--shadow-card); }
+.procurement-panel-heading { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin-bottom: 13px; }
+.procurement-panel-heading .eyebrow { margin-bottom: 4px; }
+.procurement-panel-heading h3 { margin: 0; color: #2b425b; font-size: 15px; }
+.procurement-panel-heading > span { color: #8190a1; font-size: 10px; white-space: nowrap; }
+.procurement-item { overflow: hidden; border: 1px solid #e8edf2; border-radius: 11px; }
+.procurement-item + .procurement-item { margin-top: 9px; }
+.procurement-item--pending { background: #fffaf1; border-color: #f0e3ca; }
+.procurement-item__row { display: grid; grid-template-columns: 31px minmax(0,1fr) auto auto; align-items: center; gap: 11px; padding: 12px; }
+.procurement-item__number { display: grid; width: 29px; height: 29px; place-items: center; color: #54718c; background: #eff4f8; border-radius: 8px; font-size: 10px; font-weight: 800; }
+.procurement-item__copy { display: grid; min-width: 0; gap: 4px; }
+.procurement-item__copy strong { color: #2d435a; font-size: 12px; line-height: 1.45; }
+.procurement-item__copy span, .procurement-item__status > span { color: #8191a2; font-size: 10px; }
+.procurement-item__status { display: grid; justify-items: end; gap: 4px; }
+.procurement-item__status .badge { font-size: 9px; }
+.procurement-item__toggle { min-height: 34px; padding-inline: 10px; font-size: 11px; white-space: nowrap; }
+.procurement-item__request-state { display: flex; align-items: center; gap: 6px; padding: 0 12px 10px 54px; color: #267c56; font-size: 10px; }
+.procurement-item__offers { padding: 14px; background: #f8fafc; border-top: 1px solid #e8edf2; }
+.procurement-comparison-context { display: grid; grid-template-columns: minmax(0,1fr) auto; align-items: center; gap: 12px; margin-bottom: 12px; padding: 12px 13px; background: #fff; border: 1px solid #dfe8f0; border-radius: 10px; }
+.procurement-comparison-context > div:first-child { display: grid; min-width: 0; gap: 4px; }
+.procurement-comparison-context .eyebrow { margin: 0; color: #63809a; font-size: 9px; font-weight: 800; letter-spacing: .06em; }
+.procurement-comparison-context strong { color: #2e465d; font-size: 12px; line-height: 1.45; }
+.procurement-comparison-context > div:first-child > span { color: #8192a3; font-size: 10px; }
+.procurement-comparison-context__criteria { display: flex; max-width: 330px; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 5px; }
+.procurement-comparison-context__criteria span { width: 100%; color: #8494a4; font-size: 9px; text-align: right; }
+.procurement-comparison-context__criteria b { padding: 4px 7px; color: #526d85; background: #f0f5f9; border-radius: 5px; font-size: 9px; font-weight: 600; }
+.procurement-item__offers-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+.procurement-item__offers-heading > div { display: grid; gap: 4px; }
+.procurement-item__offers-heading strong { color: #314a63; font-size: 12px; }
+.procurement-item__offers-heading span { color: #7b8da0; font-size: 10px; line-height: 1.45; }
+.procurement-item__offers-heading .badge { flex: 0 0 auto; }
+.procurement-offers-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.procurement-offer { display: flex; min-width: 0; flex-direction: column; padding: 13px; background: #fff; border: 1px solid #e3eaf1; border-radius: 11px; }
+.procurement-offer--source { border-color: #cfe0ef; box-shadow: inset 0 2px #6c9bc4; }
+.procurement-offer__top { display: flex; align-items: flex-start; justify-content: space-between; gap: 7px; }
+.procurement-offer__supplier { display: flex; min-width: 0; align-items: center; gap: 8px; }
+.procurement-offer__supplier-icon { display: grid; flex: 0 0 29px; width: 29px; height: 29px; place-items: center; color: #52799f; background: #edf3f9; border-radius: 8px; }
+.procurement-offer__supplier > div { display: grid; min-width: 0; gap: 2px; }
+.procurement-offer__supplier strong { color: #344c65; font-size: 10px; line-height: 1.4; }
+.procurement-offer__supplier small { color: #8796a6; font-size: 9px; }
+.procurement-offer__top > .badge { flex: 0 0 auto; font-size: 9px; }
+.procurement-offer__product { display: grid; gap: 4px; min-height: 58px; margin-top: 12px; }
+.procurement-offer__product strong { color: #2d435b; font-size: 11px; line-height: 1.45; }
+.procurement-offer__product span { color: #8896a5; font-size: 9px; }
+.procurement-offer__price-row { display: grid; grid-template-columns: .8fr 1.2fr; gap: 8px; padding: 10px 0; border-top: 1px solid #edf1f5; border-bottom: 1px solid #edf1f5; }
+.procurement-offer__price-row > div { display: grid; gap: 4px; }
+.procurement-offer__price-row span { color: #8291a1; font-size: 9px; line-height: 1.35; }
+.procurement-offer__price-row strong { color: #284765; font-size: 14px; }
+.procurement-offer__facts { display: grid; gap: 6px; margin-top: 10px; }
+.procurement-offer__facts > div { display: flex; align-items: flex-start; gap: 7px; color: #70849a; font-size: 9px; line-height: 1.45; }
+.procurement-offer__facts svg { flex: 0 0 auto; color: #8398ac; }
+.procurement-offer__facts b { color: #526a81; }
+.procurement-offer__compatibility { display: flex; align-items: flex-start; gap: 6px; margin-top: 10px; padding: 7px 8px; border-radius: 7px; font-size: 9px; line-height: 1.4; }
+.procurement-offer__compatibility svg { flex: 0 0 auto; }
+.procurement-offer__compatibility.is-confirmed { color: #287c56; background: #edf7f0; }
+.procurement-offer__compatibility.is-review { color: #90661f; background: #fff6e6; }
+.procurement-offer__recommendation { min-height: 39px; margin: 8px 0 10px; color: #7b8998; font-size: 9px; line-height: 1.5; }
+.procurement-offer__actions { display: flex; align-items: flex-end; gap: 7px; margin-top: auto; }
+.procurement-offer__actions label { display: grid; min-width: 0; flex: 1; gap: 4px; color: #7d8da0; font-size: 9px; }
+.procurement-offer__actions input { width: 100%; min-width: 0; height: 36px; padding: 0 8px; color: #344d65; background: #f9fbfd; border: 1px solid #dfe7ef; border-radius: 7px; font: inherit; font-size: 11px; }
+.procurement-offer__actions .button { min-height: 36px; padding-inline: 9px; font-size: 10px; }
+.procurement-offer__allocated { display: flex; align-items: center; justify-content: space-between; gap: 5px; margin-top: auto; padding-top: 8px; border-top: 1px solid #edf1f5; }
+.procurement-offer__allocated > span { display: inline-flex; align-items: center; gap: 5px; color: #287c56; font-size: 10px; }
+.procurement-offer__allocated .button { min-height: 30px; padding-inline: 7px; font-size: 10px; }
+.procurement-item__allocation-summary { display: flex; align-items: flex-start; gap: 7px; margin-top: 10px; padding: 9px 10px; color: #287c56; background: #edf7f0; border-radius: 8px; font-size: 10px; line-height: 1.45; }
+.procurement-item__allocation-summary svg { flex: 0 0 auto; }
+.procurement-item__request-alternative { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid #e7edf3; }
+.procurement-item__request-alternative > span { color: #7c8da0; font-size: 10px; }
+.procurement-item__request-alternative .button { min-height: 32px; padding-inline: 7px; font-size: 10px; }
+.procurement-pending-state { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.procurement-pending-state > div { display: flex; align-items: flex-start; gap: 9px; }
+.procurement-pending-state > div > svg { flex: 0 0 auto; margin-top: 2px; color: #b18035; }
+.procurement-pending-state strong { color: #795b2d; font-size: 11px; }
+.procurement-pending-state p { margin: 4px 0 0; color: #927d5b; font-size: 10px; line-height: 1.5; }
+.procurement-pending-state .button { flex: 0 0 auto; }
+.procurement-basket { position: sticky; top: 82px; }
+.procurement-basket__heading { display: flex; align-items: center; gap: 10px; }
+.procurement-basket__heading > span { display: grid; width: 34px; height: 34px; place-items: center; color: #3c719f; background: #edf4fa; border-radius: 9px; }
+.procurement-basket__heading h3 { margin: 0; color: #2c435b; font-size: 14px; }
+.procurement-basket__heading p { margin: 3px 0 0; color: #8493a3; font-size: 10px; }
+.procurement-basket__empty { display: grid; justify-items: center; gap: 7px; padding: 25px 12px; color: #8a9aaa; text-align: center; }
+.procurement-basket__empty svg { color: #9eb1c3; }
+.procurement-basket__empty strong { color: #526a80; font-size: 12px; }
+.procurement-basket__empty p { max-width: 235px; margin: 0; font-size: 10px; line-height: 1.55; }
+.procurement-basket__lines { display: grid; max-height: 380px; gap: 0; overflow-y: auto; margin-top: 12px; border-top: 1px solid #edf1f4; }
+.procurement-basket__line { display: grid; gap: 7px; padding: 10px 0; border-bottom: 1px solid #edf1f4; }
+.procurement-basket__line > div { display: flex; align-items: flex-start; justify-content: space-between; gap: 9px; }
+.procurement-basket__line > div:first-child { display: grid; gap: 3px; }
+.procurement-basket__line strong { color: #3d556d; font-size: 10px; line-height: 1.45; }
+.procurement-basket__line span { color: #8493a3; font-size: 9px; line-height: 1.45; }
+.procurement-basket__totals { display: grid; gap: 9px; margin-top: 13px; padding-top: 12px; border-top: 1px solid #e9eef3; }
+.procurement-basket__totals > div { display: flex; justify-content: space-between; gap: 8px; }
+.procurement-basket__totals span { color: #788a9e; font-size: 10px; }
+.procurement-basket__totals strong { color: #3c536a; font-size: 11px; }
+.procurement-basket__totals .is-total { align-items: center; margin-top: 3px; padding-top: 10px; border-top: 1px dashed #dfe7ef; }
+.procurement-basket__totals .is-total span { color: #405c76; font-weight: 700; }
+.procurement-basket__totals .is-total strong { color: #24744f; font-size: 19px; }
+.procurement-basket__warning { display: flex; align-items: flex-start; gap: 7px; margin: 11px 0; padding: 9px; color: #8c6b36; background: #fff8eb; border-radius: 8px; font-size: 9px; line-height: 1.5; }
+.procurement-basket__warning svg { flex: 0 0 auto; }
+.procurement-basket__create { width: 100%; margin-top: 13px; }
+.procurement-basket__disclaimer { margin: 9px 0 0; color: #8997a6; font-size: 9px; line-height: 1.45; text-align: center; }
+.procurement-feedback { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid transparent; border-radius: 9px; font-size: 11px; }
+.procurement-feedback--success { color: #287c56; background: #edf7f0; border-color: #d7ecdf; }
+.procurement-feedback--error { color: #a34a43; background: #fff1ef; border-color: #f3d9d5; }
+.procurement-feedback > svg { flex: 0 0 auto; }
+.procurement-feedback span { flex: 1; }
+.procurement-feedback button { display: grid; width: 26px; height: 26px; place-items: center; color: inherit; background: transparent; border: 0; border-radius: 6px; }
+.procurement-drafts { display: grid; gap: 12px; padding: 18px; background: #f7fafc; border: 1px solid #dfe9f1; border-radius: 14px; }
+.procurement-draft-result { scroll-margin-top: 88px; outline: none; }
+.procurement-drafts { background: #f5faf7; border-color: #cfe7d8; box-shadow: 0 8px 26px rgb(34 90 60 / 7%); }
+.procurement-drafts__success { display: flex; align-items: center; gap: 11px; padding: 12px; background: #eaf6ee; border: 1px solid #cfe8d7; border-radius: 10px; }
+.procurement-drafts__success-icon { display: grid; flex: 0 0 34px; width: 34px; height: 34px; place-items: center; color: #fff; background: #2e8a5d; border-radius: 50%; }
+.procurement-drafts__success > div { display: grid; flex: 1; min-width: 0; gap: 3px; }
+.procurement-drafts__success strong { color: #246846; font-size: 12px; }
+.procurement-drafts__success p { margin: 0; color: #61856e; font-size: 10px; line-height: 1.45; }
+.procurement-drafts__success > .badge { flex: 0 0 auto; }
+.procurement-drafts__summary { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 9px; }
+.procurement-drafts__summary > div { display: grid; gap: 5px; padding: 11px; background: #fff; border: 1px solid #e0ece4; border-radius: 9px; }
+.procurement-drafts__summary span { color: #7a8e80; font-size: 9px; }
+.procurement-drafts__summary strong { color: #315d43; font-size: 16px; }
+.procurement-drafts__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding-top: 4px; }
+.procurement-drafts__actions > span { color: #788e80; font-size: 10px; line-height: 1.45; text-align: right; }
+.procurement-drafts__heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.procurement-drafts__heading .eyebrow { margin-bottom: 4px; }
+.procurement-drafts__heading h3 { margin: 0; color: #2c435b; font-size: 15px; }
+.procurement-drafts__note { margin: 0; color: #788b9f; font-size: 10px; line-height: 1.5; }
+.procurement-drafts__list { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; }
+.procurement-draft { min-width: 0; padding: 13px; background: #fff; border: 1px solid #e4eaf0; border-radius: 10px; }
+.procurement-draft__top { display: flex; justify-content: space-between; gap: 9px; }
+.procurement-draft__top > div { display: grid; gap: 4px; }
+.procurement-draft__top span { color: #7e8ea0; font-size: 9px; }
+.procurement-draft__top strong { color: #344d65; font-size: 11px; }
+.procurement-draft__top .procurement-draft__total { color: #26754f; font-size: 14px; white-space: nowrap; }
+.procurement-draft__lines { display: grid; gap: 7px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #edf1f5; }
+.procurement-draft__line { display: grid; grid-template-columns: minmax(0,1fr) auto auto; gap: 8px; align-items: start; }
+.procurement-draft__line span { color: #6f8296; font-size: 9px; line-height: 1.4; }
+.procurement-draft__line span b { color: #3e5e7a; }
+.procurement-draft__line strong { color: #4a6279; font-size: 9px; white-space: nowrap; }
+.procurement-draft__footer { display: flex; flex-direction: column; gap: 3px; margin-top: 10px; padding-top: 8px; color: #8493a2; border-top: 1px solid #edf1f5; font-size: 9px; line-height: 1.45; }
+
+@media (max-width: 1180px) {
+  .procurement-layout { grid-template-columns: minmax(0,1.3fr) minmax(270px,.8fr); }
+  .procurement-offers-grid { grid-template-columns: 1fr; }
+}
+@media (max-width: 900px) {
+  .procurement-layout { grid-template-columns: 1fr; }
+  .procurement-basket { position: static; }
+  .procurement-offers-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+}
+@media (max-width: 680px) {
+  .procurement-comparison-context { grid-template-columns: 1fr; gap: 9px; }
+  .procurement-comparison-context__criteria { justify-content: flex-start; }
+  .procurement-comparison-context__criteria span { text-align: left; }
+  .procurement-drafts__success { align-items: flex-start; flex-wrap: wrap; }
+  .procurement-drafts__success > .badge { margin-left: 45px; }
+  .procurement-drafts__summary { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .procurement-drafts__summary > div:last-child { grid-column: 1 / -1; }
+  .procurement-drafts__actions { align-items: stretch; flex-direction: column; }
+  .procurement-drafts__actions > span { text-align: left; }
+  #procurement { scroll-margin-top: 70px; }
+  .procurement-section { gap: 12px; margin-top: 25px; }
+  .procurement-section__heading { align-items: flex-start; }
+  .procurement-section__heading-actions { align-items: flex-start; flex-direction: column; }
+  .procurement-section__heading-actions .button { min-height: 31px; font-size: 10px; }
+  .procurement-demo-notice { gap: 8px; padding: 10px; }
+  .procurement-demo-notice p { font-size: 10px; }
+  .procurement-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; }
+  .procurement-metric { padding: 11px; }
+  .procurement-metric:last-child { grid-column: 1 / -1; }
+  .procurement-metric > strong { font-size: 21px; }
+  .procurement-metric > span { font-size: 10px; }
+  .procurement-metric > small { font-size: 9px; }
+  .procurement-items, .procurement-basket { padding: 12px; }
+  .procurement-panel-heading { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .procurement-item__row { grid-template-columns: 27px minmax(0,1fr) auto; gap: 8px; padding: 10px; }
+  .procurement-item__number { width: 26px; height: 26px; }
+  .procurement-item__copy strong { font-size: 11px; }
+  .procurement-item__status { grid-column: 2; justify-items: start; }
+  .procurement-item__status > span { font-size: 9px; }
+  .procurement-item__toggle { grid-column: 3; grid-row: 1 / span 2; min-height: 32px; padding-inline: 8px; font-size: 10px; }
+  .procurement-item__offers { padding: 10px; }
+  .procurement-item__offers-heading { align-items: flex-start; flex-direction: column; gap: 7px; }
+  .procurement-offers-grid { grid-template-columns: 1fr; }
+  .procurement-offer__product { min-height: 0; }
+  .procurement-pending-state { align-items: stretch; flex-direction: column; }
+  .procurement-item__request-alternative { align-items: flex-start; flex-direction: column; }
+  .procurement-section__heading-actions { flex: 0 0 auto; }
+  .procurement-drafts { padding: 12px; }
+  .procurement-drafts__list { grid-template-columns: 1fr; }
+  .procurement-draft__line { grid-template-columns: minmax(0,1fr) auto; }
+  .procurement-draft__line strong:last-child { grid-column: 2; }
+  .mobile-nav { grid-template-columns: repeat(4,minmax(0,1fr)); }
+  .mobile-nav__link { font-size: 9px; }
+}
+@media (max-width: 370px) {
+  .procurement-item__row { grid-template-columns: 25px minmax(0,1fr); }
+  .procurement-item__status { grid-column: 2; }
+  .procurement-item__toggle { grid-column: 1 / -1; grid-row: auto; width: 100%; }
+  .procurement-section__heading-actions .badge { font-size: 9px; }
+  .mobile-nav { right: 7px; left: 7px; gap: 2px; padding: 5px; }
+  .mobile-nav__link { min-height: 45px; font-size: 8px; }
+}
+
+.procurement-pending-state__actions { display: flex; flex-wrap: wrap; gap: 7px; }
+.procurement-manager-action { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 12px; padding: 10px 11px; background: #eef5fb; border: 1px solid #dce9f4; border-radius: 9px; }
+.procurement-manager-action > div { display: grid; gap: 3px; }
+.procurement-manager-action strong { color: #355a7b; font-size: 10px; }
+.procurement-manager-action span { color: #758ba0; font-size: 9px; line-height: 1.4; }
+.procurement-manager-action .button { flex: 0 0 auto; min-height: 33px; padding-inline: 9px; font-size: 10px; }
+@media (max-width: 680px) {
+  .procurement-pending-state__actions { flex-direction: column; }
+  .procurement-pending-state__actions .button { width: 100%; }
+  .procurement-manager-action { align-items: flex-start; flex-direction: column; }
+  .procurement-manager-action .button { width: 100%; }
+}
+
+.procurement-draft__actions { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 11px; padding-top: 10px; border-top: 1px solid #edf1f5; }
+.procurement-draft__actions > span { color: #8493a2; font-size: 9px; line-height: 1.4; }
+.demo-tools-disclosure { margin-top: 20px; overflow: hidden; background: #f7f9fc; border: 1px solid #e2e9f0; border-radius: 12px; }
+.demo-tools-disclosure > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px 16px; color: #62778d; cursor: pointer; font-size: 11px; font-weight: 700; list-style: none; }
+.demo-tools-disclosure > summary::-webkit-details-marker { display: none; }
+.demo-tools-disclosure > summary::after { content: "Показать"; color: #7890a7; font-size: 10px; font-weight: 600; }
+.demo-tools-disclosure[open] > summary::after { content: "Скрыть"; }
+.demo-tools-disclosure > p { margin: 0 16px 10px; color: #8897a7; font-size: 10px; line-height: 1.5; }
+.demo-tools-disclosure .scenario-panel { margin: 0 10px 10px; }
+@media (max-width: 680px) {
+  .procurement-draft__actions { align-items: stretch; flex-direction: column; }
+  .procurement-draft__actions .button { width: 100%; }
+  .demo-tools-disclosure > summary { padding: 12px; }
+  .demo-tools-disclosure > p { margin-inline: 12px; }
+  .demo-tools-disclosure .scenario-panel { margin-inline: 8px; }
+}
+
+.order-hero__estimate { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 11px 13px; background: rgb(255 255 255 / 8%); border: 1px solid rgb(255 255 255 / 13%); border-radius: 10px; }
+.order-hero__estimate > div { display: grid; gap: 4px; }
+.order-hero__estimate span { color: #b7c9da; font-size: 9px; }
+.order-hero__estimate strong { color: #fff; font-size: 20px; font-weight: 800; }
+.order-hero__estimate > small { max-width: 190px; color: #a9bed1; font-size: 9px; line-height: 1.4; text-align: right; }
+@media (max-width: 680px) {
+  .order-hero__estimate { align-items: flex-start; flex-direction: column; gap: 5px; }
+  .order-hero__estimate > small { max-width: none; text-align: left; }
+}
