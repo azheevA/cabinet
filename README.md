@@ -154,8 +154,8 @@ bun run ci
 1. `db:generate` — генерация Prisma Client;
 2. `typecheck` — TypeScript для всего приложения;
 3. `lint` — ESLint без предупреждений;
-4. `test:unit` — денежное форматирование, согласованность заявки, безопасность seed, сравнение предложений, распределение количества, ограничения остатков/минимальных партий и группировка черновиков заказов;
-5. `test:integration` — HTTP-проверки Next.js Route Handler, включая health readiness и обработку недоступной БД;
+4. `test:unit` — денежное форматирование, согласованность заявки, безопасность seed, доменная логика закупки и контрактные проверки SQL-миграций;
+5. `test:integration` — HTTP-проверки Next.js Route Handler, включая health readiness и обработку недоступной БД; при точном локальном URL `localhost:5734/buyer_cabinet` дополнительно запускаются PostgreSQL-проверки генерации заказов поставщикам;
 6. `test:e2e` — Playwright / Chromium: заявка, статусы, PDF, мобильная компоновка, сравнение и выбор предложений, разделение объёма между поставщиками, черновики заказов и запрос альтернатив;
 7. `build` — production-сборка Next.js.
 
@@ -170,7 +170,7 @@ bun run test:e2e
 bun run build
 ```
 
-CI запускается GitHub Actions при push и pull request в `main` / `master`. Зависимости устанавливаются через `bun install --frozen-lockfile`; для этого `bun.lock` должен быть создан и закоммичен. Для CI задаются синтаксически корректные `DATABASE_URL` и `DATABASE_URL_UNPOOLED` для конфигурации и генерации Prisma Client, а `USE_DEMO_DATA=true` гарантирует, что integration и E2E проверки не требуют доступной БД.
+CI запускается GitHub Actions при push и pull request в `main` / `master`. Зависимости устанавливаются через `bun install --frozen-lockfile`. Workflow поднимает PostgreSQL 18 service, задаёт `DATABASE_URL` и `DATABASE_URL_UNPOOLED`, применяет все миграции через `bun run db:deploy`, а затем запускает полный `bun run ci`. `USE_DEMO_DATA=true` оставляет публичные HTTP/E2E сценарии на учебном fixture; отдельные procurement integration tests подключаются к CI PostgreSQL и откатывают тестовые fixtures внутри транзакций. Локальные procurement integration tests включаются только при точном `DATABASE_URL` для `localhost` / `127.0.0.1`, порта `5734` и базы `buyer_cabinet`; к Neon/Production они не подключаются.
 
 ## Docker
 

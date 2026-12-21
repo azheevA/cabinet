@@ -29,6 +29,7 @@ describe("GET /api/orders/:number (Next.js Route Handler)", () => {
     expect(response.status).toBe(200);
     expect(body.number).toBe("853933");
     expect(body.items).toHaveLength(10);
+    expect(body.items.every((item: { databaseId: string | null }) => item.databaseId === null)).toBe(true);
     expect(body.totalKopecks).toBe(13_178_600);
   });
 

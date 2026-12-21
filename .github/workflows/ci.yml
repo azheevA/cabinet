@@ -9,6 +9,20 @@ on:
 jobs:
   quality:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:18-alpine
+        env:
+          POSTGRES_USER: cabinet
+          POSTGRES_PASSWORD: cabinet_dev_password
+          POSTGRES_DB: buyer_cabinet
+        ports:
+          - 5734:5432
+        options: >-
+          --health-cmd "pg_isready -U cabinet -d buyer_cabinet"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
     env:
       DATABASE_URL: postgresql://cabinet:cabinet_dev_password@localhost:5734/buyer_cabinet?schema=public
       DATABASE_URL_UNPOOLED: postgresql://cabinet:cabinet_dev_password@localhost:5734/buyer_cabinet?schema=public
@@ -27,6 +41,9 @@ jobs:
 
       - name: Install Chromium
         run: bunx playwright install --with-deps chromium
+
+      - name: Apply database migrations for PostgreSQL integration tests
+        run: bun run db:deploy
 
       - name: Run typecheck, lint, unit, integration, e2e and production build
         run: bun run ci

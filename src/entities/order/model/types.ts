@@ -3,6 +3,9 @@ export type ItemStatus = "matched" | "pending";
 export type ProcessingStatus = "RECEIVED" | "MATCHING" | "OFFER_READY" | "APPROVED";
 
 export interface OrderItem {
+  /** Stable PostgreSQL identity; null for static demo fixtures without persisted rows. */
+  databaseId: string | null;
+  /** Human-facing position within the order. */
   id: number;
   clientName: string;
   supplierName: string | null;

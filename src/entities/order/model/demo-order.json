@@ -32,7 +32,8 @@
       "unitPriceKopecks": 203800,
       "lineTotalKopecks": 1630400,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 2,
@@ -44,7 +45,8 @@
       "unitPriceKopecks": 90500,
       "lineTotalKopecks": 2896000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 3,
@@ -56,7 +58,8 @@
       "unitPriceKopecks": 41000,
       "lineTotalKopecks": 492000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 4,
@@ -68,7 +71,8 @@
       "unitPriceKopecks": 45500,
       "lineTotalKopecks": 455000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 5,
@@ -80,7 +84,8 @@
       "unitPriceKopecks": 98000,
       "lineTotalKopecks": 588000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 6,
@@ -92,7 +97,8 @@
       "unitPriceKopecks": 26500,
       "lineTotalKopecks": 371000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 7,
@@ -104,7 +110,8 @@
       "unitPriceKopecks": 19000,
       "lineTotalKopecks": 152000,
       "shippingEta": "2-3 рабочих дня после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 8,
@@ -116,7 +123,8 @@
       "unitPriceKopecks": 487000,
       "lineTotalKopecks": 4870000,
       "shippingEta": "5-7 рабочих дней после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 9,
@@ -128,7 +136,8 @@
       "unitPriceKopecks": 862100,
       "lineTotalKopecks": 1724200,
       "shippingEta": "5-7 рабочих дней после оплаты",
-      "status": "matched"
+      "status": "matched",
+      "databaseId": null
     },
     {
       "id": 10,
@@ -140,7 +149,8 @@
       "unitPriceKopecks": null,
       "lineTotalKopecks": null,
       "shippingEta": null,
-      "status": "pending"
+      "status": "pending",
+      "databaseId": null
     }
   ],
   "processingNote": "Девять позиций подобраны, одна ожидает подбора. Статусы и их представление покупателю продумайте самостоятельно.",

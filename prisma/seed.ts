@@ -2,6 +2,9 @@ import "dotenv/config";
 import orderData from "../src/entities/order/model/demo-order.json";
 import { assertSafeSeedTarget } from "./seed-safety";
 
+// This stable ID is also inserted by the organization backfill migration.
+const DEMO_ORGANIZATION_ID = "10000000-0000-4000-8000-000000000001";
+
 async function main() {
   const target = assertSafeSeedTarget(process.env.DATABASE_URL);
   const { prisma } = await import("../src/shared/lib/db/prisma");
@@ -34,16 +37,30 @@ async function main() {
 
   try {
     await prisma.$transaction(async (tx) => {
+      const demoOrganization = await tx.organization.upsert({
+        where: { id: DEMO_ORGANIZATION_ID },
+        create: {
+          id: DEMO_ORGANIZATION_ID,
+          name: "Демонстрационная организация",
+          isDemo: true,
+        },
+        // Preserve a name edited by an operator after initial creation.
+        update: {},
+        select: { id: true },
+      });
+
       const seededOrder = await tx.order.upsert({
         where: { number: order.number },
         create: {
           number: order.number,
           ...orderFields,
+          organizationId: demoOrganization.id,
           payer: { create: payer },
           invoice: { create: invoice },
         },
         update: {
           ...orderFields,
+          organizationId: demoOrganization.id,
           payer: {
             upsert: {
               create: payer,
@@ -60,8 +77,10 @@ async function main() {
         select: { id: true },
       });
 
+      const persistedItems: Array<(typeof items)[number] & { databaseId: string }> = [];
+
       for (const item of items) {
-        await tx.orderItem.upsert({
+        const persistedItem = await tx.orderItem.upsert({
           where: {
             orderId_position: {
               orderId: seededOrder.id,
@@ -73,8 +92,68 @@ async function main() {
             orderId: seededOrder.id,
           },
           update: item,
+          select: { id: true },
+        });
+
+        persistedItems.push({ ...item, databaseId: persistedItem.id });
+      }
+
+      // One initial cycle is created idempotently for the demo order. Later
+      // cycles are explicit records and are not overwritten by this seed.
+      const seededProcurementRequest = await tx.procurementRequest.upsert({
+        where: {
+          organizationId_orderId_cycleNumber: {
+            organizationId: demoOrganization.id,
+            orderId: seededOrder.id,
+            cycleNumber: 1,
+          },
+        },
+        create: {
+          organizationId: demoOrganization.id,
+          orderId: seededOrder.id,
+          cycleNumber: 1,
+          status: "DRAFT",
+        },
+        update: {},
+        select: { id: true },
+      });
+
+      for (const item of persistedItems) {
+        await tx.procurementRequestItem.upsert({
+          where: {
+            procurementRequestId_sourceOrderItemId: {
+              procurementRequestId: seededProcurementRequest.id,
+              sourceOrderItemId: item.databaseId,
+            },
+          },
+          create: {
+            organizationId: demoOrganization.id,
+            procurementRequestId: seededProcurementRequest.id,
+            requestOrderId: seededOrder.id,
+            sourceOrderId: seededOrder.id,
+            sourceOrderItemId: item.databaseId,
+            position: item.position,
+            clientName: item.clientName,
+            requestedQuantity: item.quantity,
+            unit: item.unit,
+          },
+          update: {
+            position: item.position,
+            clientName: item.clientName,
+            requestedQuantity: item.quantity,
+            unit: item.unit,
+          },
         });
       }
+
+      // Remove stale lines from the seed-managed cycle before deleting any
+      // corresponding source rows. Other cycles retain their source references.
+      await tx.procurementRequestItem.deleteMany({
+        where: {
+          procurementRequestId: seededProcurementRequest.id,
+          sourceOrderItemId: { notIn: persistedItems.map((item) => item.databaseId) },
+        },
+      });
 
       await tx.orderItem.deleteMany({
         where: {
@@ -82,6 +161,7 @@ async function main() {
           position: { notIn: items.map((item) => item.position) },
         },
       });
+
     }, { maxWait: 5_000, timeout: 15_000 });
 
     console.info(

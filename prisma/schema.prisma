@@ -24,6 +24,64 @@ enum ItemStatus {
   PENDING
 }
 
+enum ProcurementRequestStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
+enum SupplierOfferStatus {
+  ACTIVE
+  WITHDRAWN
+}
+
+enum OfferCompatibility {
+  CONFIRMED
+  REVIEW_REQUIRED
+}
+
+enum SupplierPurchaseOrderStatus {
+  DRAFT
+  ISSUED
+  ACKNOWLEDGED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  CANCELLED
+}
+
+model Organization {
+  id        String     @id @default(uuid())
+  name      String
+  isDemo    Boolean    @default(false)
+  createdAt DateTime   @default(now())
+  updatedAt DateTime   @updatedAt
+  orders    Order[]
+  suppliers Supplier[]
+  supplierPurchaseOrders SupplierPurchaseOrder[]
+}
+
+model Supplier {
+  id             String       @id @default(uuid())
+  organizationId String
+  name           String
+  inn            String?
+  kpp            String?
+  address        String?
+  email          String?
+  phone          String?
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  organization   Organization @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  offers         SupplierOffer[]
+  purchaseOrders SupplierPurchaseOrder[]
+
+  @@index([organizationId, name])
+  @@index([organizationId, inn])
+  // Enables future tenant-scoped foreign keys to a supplier.
+  @@unique([id, organizationId])
+}
+
 model Order {
   id                String           @id @default(uuid())
   number            String           @unique
@@ -36,11 +94,17 @@ model Order {
   processingNote    String
   createdAt         DateTime         @default(now())
   updatedAt         DateTime         @updatedAt
+  organizationId    String
+  organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   payer             Payer?
   invoice           Invoice?
-  items             OrderItem[]
+  items               OrderItem[]
+  procurementRequests ProcurementRequest[]
 
   @@index([processingStatus, paymentStatus])
+  @@index([organizationId, createdAt])
+  // Enables future tenant-scoped foreign keys to an order.
+  @@unique([id, organizationId])
 }
 
 model Payer {
@@ -80,8 +144,193 @@ model OrderItem {
   lineTotalKopecks   Int?
   shippingEta        String?
   status             ItemStatus
-  order              Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order                   Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  procurementRequestItems ProcurementRequestItem[]
 
   @@unique([orderId, position])
+  // Enables a procurement line to prove that its source item belongs to the request's order.
+  @@unique([id, orderId])
   @@index([orderId, status])
+}
+
+model ProcurementRequest {
+  id             String                   @id @default(uuid())
+  organizationId String
+  orderId        String
+  cycleNumber    Int                      @default(1)
+  status         ProcurementRequestStatus @default(DRAFT)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  order          Order                    @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  items          ProcurementRequestItem[]
+  supplierPurchaseOrders SupplierPurchaseOrder[]
+
+  // A single order may have later procurement cycles, but a cycle number is unique within that order.
+  @@unique([organizationId, orderId, cycleNumber])
+  // Composite keys are used by tenant- and order-scoped child foreign keys.
+  @@unique([id, organizationId, orderId])
+  @@index([organizationId, status, createdAt])
+}
+
+model ProcurementRequestItem {
+  id                   String             @id @default(uuid())
+  organizationId       String
+  procurementRequestId String
+  requestOrderId       String
+  sourceOrderId        String
+  sourceOrderItemId    String
+  position             Int
+  clientName           String
+  requestedQuantity    Int
+  unit                 String
+  createdAt            DateTime           @default(now())
+  procurementRequest  ProcurementRequest @relation(fields: [procurementRequestId, organizationId, requestOrderId], references: [id, organizationId, orderId], onDelete: Cascade, map: "ProcurementRequestItem_request_fkey")
+  sourceOrderItem      OrderItem           @relation(fields: [sourceOrderItemId, sourceOrderId], references: [id, orderId], onDelete: Restrict, map: "ProcurementRequestItem_sourceOrderItem_fkey")
+  supplierOffers       SupplierOffer[]
+  purchaseOrderItems   SupplierPurchaseOrderItem[]
+
+  @@unique([procurementRequestId, sourceOrderItemId])
+  @@unique([id, organizationId])
+  @@index([organizationId, procurementRequestId])
+  @@index([sourceOrderId, sourceOrderItemId])
+}
+
+model SupplierOffer {
+  id                        String                  @id @default(uuid())
+  organizationId            String
+  procurementRequestItemId  String
+  // Duplicated tenant scalars keep both composite relations independent; SQL CHECKs bind them to organizationId.
+  requestItemOrganizationId String
+  supplierId                String
+  supplierOrganizationId   String
+  status                    SupplierOfferStatus     @default(ACTIVE)
+  createdAt                 DateTime                @default(now())
+  updatedAt                 DateTime                @updatedAt
+  procurementRequestItem    ProcurementRequestItem  @relation(fields: [procurementRequestItemId, requestItemOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierOffer_requestItem_fkey")
+  supplier                  Supplier                @relation(fields: [supplierId, supplierOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierOffer_supplier_fkey")
+  revisions                 OfferRevision[]
+  allocations               ProcurementAllocation[]
+
+  @@unique([id, organizationId])
+  @@unique([id, procurementRequestItemId, organizationId])
+  @@index([organizationId, procurementRequestItemId, status], map: "SupplierOffer_org_item_status_idx")
+  @@index([organizationId, supplierId])
+}
+
+model OfferRevision {
+  id                          String                  @id @default(uuid())
+  organizationId              String
+  supplierOfferId             String
+  // Duplicated for the composite FK; the migration CHECK keeps it tenant-consistent.
+  supplierOfferOrganizationId String
+  revisionNumber              Int
+  productName                 String
+  supplierSku                 String?
+  unitPriceKopecks             Int
+  availableQuantity           Int?
+  minOrderQuantity             Int?
+  shippingEta                 String
+  validityDays                Int?
+  compatibility               OfferCompatibility      @default(CONFIRMED)
+  recommendation              String?
+  createdAt                   DateTime                @default(now())
+  supplierOffer               SupplierOffer           @relation(fields: [supplierOfferId, supplierOfferOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "OfferRevision_supplierOffer_fkey")
+  allocations                 ProcurementAllocation[]
+  purchaseOrderItems           SupplierPurchaseOrderItem[]
+
+  @@unique([supplierOfferId, revisionNumber])
+  @@unique([id, supplierOfferId, organizationId])
+  @@index([organizationId, supplierOfferId, revisionNumber])
+}
+
+model ProcurementAllocation {
+  id                          String        @id @default(uuid())
+  organizationId              String
+  procurementRequestItemId    String
+  supplierOfferId             String
+  // Duplicated relation scalars let each composite FK independently prove its parent.
+  supplierOfferItemId         String
+  supplierOfferOrganizationId String
+  offerRevisionId             String
+  revisionSupplierOfferId     String
+  revisionOrganizationId      String
+  quantity                    Int
+  createdAt                   DateTime      @default(now())
+  updatedAt                   DateTime      @updatedAt
+  purchaseOrderItem           SupplierPurchaseOrderItem?
+  supplierOffer               SupplierOffer @relation(fields: [supplierOfferId, supplierOfferItemId, supplierOfferOrganizationId], references: [id, procurementRequestItemId, organizationId], onDelete: Restrict, map: "ProcurementAllocation_supplierOffer_fkey")
+  offerRevision               OfferRevision @relation(fields: [offerRevisionId, revisionSupplierOfferId, revisionOrganizationId], references: [id, supplierOfferId, organizationId], onDelete: Restrict, map: "ProcurementAllocation_offerRevision_fkey")
+
+  @@unique([id, organizationId])
+  @@unique([organizationId, procurementRequestItemId, supplierOfferId], map: "ProcurementAllocation_org_item_offer_key")
+  @@index([organizationId, procurementRequestItemId], map: "ProcurementAllocation_org_item_idx")
+  @@index([organizationId, supplierOfferId])
+}
+
+
+model SupplierPurchaseOrder {
+  id                       String                       @id @default(uuid())
+  organizationId           String
+  procurementRequestId     String
+  requestOrganizationId    String
+  requestOrderId           String
+  supplierId               String
+  supplierOrganizationId   String
+  orderNumber              String                       @unique @default(dbgenerated("generate_supplier_purchase_order_number()"))
+  status                   SupplierPurchaseOrderStatus  @default(DRAFT)
+  currency                 String
+  supplierName             String
+  supplierInn              String?
+  supplierKpp              String?
+  supplierAddress          String?
+  supplierEmail            String?
+  supplierPhone            String?
+  totalKopecks             BigInt
+  createdAt                DateTime                     @default(now())
+  updatedAt                DateTime                     @updatedAt
+  organization             Organization                 @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  procurementRequest       ProcurementRequest           @relation(fields: [procurementRequestId, requestOrganizationId, requestOrderId], references: [id, organizationId, orderId], onDelete: Restrict, map: "SupplierPurchaseOrder_request_fkey")
+  supplier                 Supplier                     @relation(fields: [supplierId, supplierOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrder_supplier_fkey")
+  items                    SupplierPurchaseOrderItem[]
+
+  @@unique([id, organizationId, procurementRequestId], map: "SupplierPurchaseOrder_id_org_request_key")
+  @@unique([organizationId, procurementRequestId, supplierId], map: "SupplierPurchaseOrder_request_supplier_key")
+  @@index([organizationId, status, createdAt])
+  @@index([organizationId, procurementRequestId])
+}
+
+model SupplierPurchaseOrderItem {
+  id                       String                 @id @default(uuid())
+  organizationId           String
+  supplierPurchaseOrderId  String
+  procurementRequestId     String
+  allocationId             String
+  allocationOrganizationId String
+  procurementRequestItemId String
+  requestItemOrganizationId String
+  supplierOfferId          String
+  offerRevisionId          String
+  offerRevisionOrganizationId String
+  sourceOrderItemId        String
+  position                 Int
+  clientName               String
+  productName              String
+  supplierSku              String?
+  quantity                 Int
+  unit                     String
+  unitPriceKopecks         Int
+  lineTotalKopecks         BigInt
+  shippingEta              String
+  offerRevisionNumber      Int
+  offerRevisionCreatedAt   DateTime
+  createdAt                DateTime               @default(now())
+  supplierPurchaseOrder    SupplierPurchaseOrder @relation(fields: [supplierPurchaseOrderId, organizationId, procurementRequestId], references: [id, organizationId, procurementRequestId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_order_fkey")
+  allocation               ProcurementAllocation  @relation(fields: [allocationId, allocationOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_allocation_fkey")
+  requestItem              ProcurementRequestItem @relation(fields: [procurementRequestItemId, requestItemOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_requestItem_fkey")
+  offerRevision            OfferRevision          @relation(fields: [offerRevisionId, supplierOfferId, offerRevisionOrganizationId], references: [id, supplierOfferId, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_offerRevision_fkey")
+
+  @@unique([id, organizationId])
+  @@unique([allocationId, allocationOrganizationId], map: "SupplierPurchaseOrderItem_allocation_key")
+  @@index([organizationId, supplierPurchaseOrderId])
+  @@index([organizationId, procurementRequestItemId])
 }
