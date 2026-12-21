@@ -18,6 +18,8 @@
 
 Этапы 1, 2A, 2B, 2C и 2D применены пользователем к локальной PostgreSQL. Этапы 2B, 2C и 2D зафиксированы соответственно в commits `fdbcefb`, `90015fa` и `a208dbb` (`Add persistent supplier purchase order generation`). Последний подтверждённый полный локальный `bun run ci` после 2D: 87 unit + 10 integration + 15 E2E = 112 тестов; Prisma generate, TypeScript, ESLint и Next.js production build завершились успешно. Миграции 2D `20261221200000_add_supplier_purchase_orders` и `20261221201000_fix_supplier_purchase_order_generation_ambiguity` применены к локальной PostgreSQL `localhost:5734`. В ходе recovery были исправлены Prisma compound unique, конфликт имён CHECK/constraint trigger и неоднозначность `supplierId` в PL/pgSQL; последняя устранена отдельной forward migration. Все ошибки 2D закрыты локальным CI. Persistence-миграции 2A–2D в Neon/Production не запускались.
 
+Пакет 2E-A подготовлен отдельным patch: восемь дополнительных PostgreSQL multi-session / fault-injection integration tests для конкурентной генерации, allocations, generation-vs-allocation, offer revision-vs-allocation и withdrawal-vs-allocation. Пакет ещё не применён пользователем и не подтверждён локальным CI; ожидаемый полный набор после применения — 87 unit + 18 integration + 15 E2E = 120 тестов. Подробности и ограничения очистки committed test fixtures описаны в `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
+
 ### Подтверждённые проверки Production
 
 | Проверка                          | Результат                                                                          |
@@ -439,7 +441,7 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 ### Следующие этапы
 
-1. 2E-A: усилить PostgreSQL concurrency tests на независимых соединениях (две одновременные генерации одного цикла; allocation против generation; конкурирующие allocation на одну позицию; revision/withdraw против allocation/generation). Текущий CI подтверждает последовательную идемпотентность, но не полноценный race-test.
+1. 2E-A: подготовлены восемь PostgreSQL multi-session / fault-injection integration tests на независимых соединениях. PATCH ещё не применён и тесты не подтверждены локальным CI. Сценарии: две генерации одного цикла; конкурирующие allocation; обе очередности allocation-vs-generation; revision-vs-allocation; обе очередности withdrawal-vs-allocation; rollback после fault injection. См. `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
 2. 2E-B: уточнить жизненный цикл PO. Добавить аудит переходов (actor, from/to, reason, timestamp, correlation/request ID); определить отмену и повторное оформление; добавить модель receipts/deliveries прежде чем разрешать `PARTIALLY_FULFILLED` / `FULFILLED` в реальной работе.
 3. 2E-C: выбрать провайдера аутентификации, спроектировать User + OrganizationMembership и минимальные роли/permissions. Организационный контекст получать только из проверенной server session и membership, не из client-supplied `organizationId`.
 4. 2E-D: реализовать защищённые CRUD/read API для suppliers/offers/revisions/allocations/orders, проверяя tenant membership и capability на каждом запросе. `server-only` helper сам по себе не является authorization boundary.
@@ -465,5 +467,6 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 - Последний подтверждённый пользовательский commit: `a208dbb` (`Add persistent supplier purchase order generation`) на ветке `feat/procurement-persistence`.
 - Этапы 1, 2A, 2B, 2C и 2D подтверждены локальным применением; полный CI после 2D — 112/112.
-- Следующий этап 2E — аудит и усиление конкурентных операций, жизненного цикла PO, аудита действий и auth/tenant authorization.
+- Пакет 2E-A подготовлен: добавлены восемь PostgreSQL multi-session / fault-injection integration tests; пользовательский запуск ещё не выполнен. Ожидаемый набор после применения — 120 тестов. См. `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
+- Следующие этапы 2E-B/2E-C/2E-D — жизненный цикл PO и audit, authentication/membership, затем protected API с tenant authorization.
 - Ни одна persistence-миграция 2A–2D не должна запускаться на Neon / Production без отдельного согласования.
