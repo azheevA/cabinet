@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { QueryProvider } from "@/shared/providers/query-provider";
 import "./globals.css";
 
-const siteUrl = "https://buyer-cabinet-five.vercel.app";
+const siteUrl = "https://buyer-cabinet-prisma-online.vercel.app";
 const siteName = "Кабинет покупателя";
 const pageTitle = "Кабинет покупателя — управление заказами и закупками";
 const description =
