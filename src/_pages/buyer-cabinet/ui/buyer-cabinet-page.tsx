@@ -2,19 +2,18 @@
 
 import { useMemo } from "react";
 import { useQuery } from "@tanstack/react-query";
-import { AlertCircle, Package, RefreshCw, ShieldCheck } from "lucide-react";
+import { AlertCircle, RefreshCw, ShieldCheck } from "lucide-react";
 import { fetchOrder, summarizeOrder } from "@/entities/order";
 import { useDemoScenario, ScenarioControls } from "@/features/demo-scenario";
 import { AppSidebar } from "@/widgets/app-sidebar";
 import { OrderDetails } from "@/widgets/order-details";
 import { OrderHero } from "@/widgets/order-hero";
-import { OrderItems } from "@/widgets/order-items";
 import { OrderProcess } from "@/widgets/order-process";
 import { PayerDetails } from "@/widgets/payer-details";
 import { PaymentCard } from "@/widgets/payment-card";
+import { ProcurementWorkspace } from "@/widgets/procurement-workspace";
 import { Topbar } from "@/widgets/topbar";
-import { Button, Card, SectionHeading } from "@/shared/ui";
-import { formatMoney } from "@/shared/lib/format";
+import { Button } from "@/shared/ui";
 
 const ORDER_NUMBER = "853933";
 
@@ -83,45 +82,11 @@ export function BuyerCabinetPage() {
 
           <OrderHero order={order} summary={summary} status={scenario.processingStatus} />
 
+          <ProcurementWorkspace order={order} />
+
           <div className="workflow-grid">
             <OrderProcess status={scenario.processingStatus} onApprove={scenario.acceptOffer} />
             <PaymentCard status={scenario.paymentStatus} invoice={order.invoice} />
-          </div>
-
-          <div className="items-section">
-            <SectionHeading
-              eyebrow="СОСТАВ ЗАЯВКИ"
-              title="Товары в заявке"
-              description="Сопоставление вашего запроса с предложениями поставщиков по каждой позиции."
-              action={<span className="items-counter"><Package size={15} /> {summary.matchedCount} подобрано <span>·</span> {summary.pendingCount} в работе</span>}
-            />
-            <Card className="items-card">
-              <div className="items-card__legend">
-                <span><i className="legend-dot legend-dot--green" /> Предложение найдено</span>
-                <span><i className="legend-dot legend-dot--amber" /> Требуется подбор</span>
-              </div>
-              <OrderItems items={order.items} />
-              {order.items.filter((item) => item.status === "pending").map((item) => (
-                <div className="pending-explainer" key={item.id}>
-                  <span className="pending-explainer__icon"><AlertCircle size={18} /></span>
-                  <div>
-                    <strong>Позиция {item.id} пока без предложения</strong>
-                    <p>Мы ищем подходящий товар у поставщиков. Цена, сумма и срок отгрузки появятся после подтверждения наличия. Эта позиция <b>не включена</b> в текущий итог.</p>
-                  </div>
-                </div>
-              ))}
-              <div className="items-total">
-                <div className="items-total__caption">
-                  <span>Итого по подобранным позициям</span>
-                  <small>{summary.matchedCount} из {order.totalCount} позиций</small>
-                </div>
-                <div className="items-total__amount">{formatMoney(summary.totalKopecks)}</div>
-              </div>
-              <div className="total-warning">
-                <AlertCircle size={15} />
-                <span>Предварительная сумма: итог изменится, когда будет подобрана и оценена оставшаяся позиция.</span>
-              </div>
-            </Card>
           </div>
 
           <div className="details-grid">
@@ -134,12 +99,16 @@ export function BuyerCabinetPage() {
             />
           </div>
 
-          <ScenarioControls
-            processingStatus={scenario.processingStatus}
-            paymentStatus={scenario.paymentStatus}
-            onProcessingChange={scenario.setProcessingStatus}
-            onPaymentChange={scenario.setPaymentStatus}
-          />
+          <details className="demo-tools-disclosure">
+            <summary>Инструменты демонстрации статусов</summary>
+            <p>Служебные переключатели для показа разных состояний заявки. Они не относятся к рабочим действиям покупателя и не сохраняют изменения.</p>
+            <ScenarioControls
+              processingStatus={scenario.processingStatus}
+              paymentStatus={scenario.paymentStatus}
+              onProcessingChange={scenario.setProcessingStatus}
+              onPaymentChange={scenario.setPaymentStatus}
+            />
+          </details>
 
           <footer className="page-footer">
             <span>© Кабинет покупателя · Демонстрационный прототип</span>
