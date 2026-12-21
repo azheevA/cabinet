@@ -8,3 +8,4 @@
 .env
 .env.*
 *.log
+src/shared/lib/db/generated

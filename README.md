@@ -12,7 +12,7 @@ Fullstack-прототип кабинета покупателя на **одно
 | Иконки | Lucide React |
 | Клиентские запросы | TanStack React Query |
 | Серверный API | Next.js Route Handlers (`app/api/**/route.ts`) |
-| ORM / база данных | Prisma ORM 6.19, PostgreSQL 18 |
+| ORM / база данных | Prisma ORM 7.10.1, PostgreSQL 18, Neon PostgreSQL |
 | Инструменты | Bun 1.3.14, Docker Compose |
 | Проверки | TypeScript, ESLint, Vitest, Playwright / Chromium |
 | CI/CD | GitHub Actions; production deployment может выполняться на Vercel или Docker-хостинге |
@@ -111,7 +111,7 @@ bun run db:migrate
 bun run db:seed
 ```
 
-Seed пересоздаёт только учебную заявку `853933` и предназначен для локальной демонстрационной базы. В исходных данных 10 позиций: 9 подобраны, одна ожидает подбора. Предварительный итог подобранных позиций — **131 786 ₽**.
+Seed обновляет только учебную заявку `853933` через атомарный `upsert`: связанные плательщик, счёт и 10 позиций обновляются в одной операции. По умолчанию разрешены только локальные PostgreSQL (`localhost`, `127.0.0.1`, `::1`) и сервис `db` из Docker Compose. Удалённые БД блокируются; для явно разрешённой непроизводственной БД требуются `SEED_ALLOW_REMOTE=true` и точное подтверждение `SEED_CONFIRM_TARGET="<host>/<database>"`. Запуск seed внутри Vercel всегда блокируется. Не запускайте seed против Production. В исходных данных 10 позиций: 9 подобраны, одна ожидает подбора. Предварительный итог подобранных позиций — **131 786 ₽**.
 
 ### 3. Запустить приложение
 
@@ -124,14 +124,14 @@ bun run dev
 Откройте:
 
 - Кабинет: http://localhost:3000
-- Health endpoint: http://localhost:3000/api/health
+- Health endpoint: http://localhost:3000/api/health (в demo mode подтверждает доступность приложения; в database mode дополнительно выполняет `SELECT 1` и возвращает HTTP 503 при недоступности PostgreSQL)
 - API заявки: http://localhost:3000/api/orders/853933
 
 Для остановки используйте `Ctrl+C` в том же терминале. Второй терминал для API больше не нужен.
 
 ### Запуск без PostgreSQL
 
-Чтобы проверить публичный сценарий без Docker и базы, не задавайте `DATABASE_URL` в окружении. Route Handler будет отдавать `src/entities/order/model/demo-order.json`. Это полезно для быстрого просмотра UI и статического демо. При настроенном `DATABASE_URL` сервер будет читать заявку из PostgreSQL через Prisma. Для `bun run build` Prisma Client генерируется автоматически; команде генерации нужен синтаксически корректный `DATABASE_URL`, но само подключение к БД на этапе сборки не выполняется.
+Чтобы проверить публичный сценарий без Docker и базы, не задавайте `DATABASE_URL` в окружении. Route Handler будет отдавать `src/entities/order/model/demo-order.json`. Это полезно для быстрого просмотра UI и статического демо. При настроенном `DATABASE_URL` сервер будет читать заявку из PostgreSQL через Prisma. Prisma 7 CLI берёт URL для конфигурации из `DATABASE_URL_UNPOOLED`; при `bun run build` Prisma Client генерируется автоматически, но подключение к БД на этапе генерации не выполняется.
 
 ## Проверки качества
 
@@ -168,18 +168,24 @@ bun run test:e2e
 bun run build
 ```
 
-CI запускается GitHub Actions при push и pull request в `main` / `master`. Для CI задаётся синтаксически корректный `DATABASE_URL` для генерации Prisma Client и `USE_DEMO_DATA=true`, чтобы интеграционные и E2E проверки не требовали поднятой базы.
+CI запускается GitHub Actions при push и pull request в `main` / `master`. Зависимости устанавливаются через `bun install --frozen-lockfile`; для этого `bun.lock` должен быть создан и закоммичен. Для CI задаются синтаксически корректные `DATABASE_URL` и `DATABASE_URL_UNPOOLED` для конфигурации и генерации Prisma Client, а `USE_DEMO_DATA=true` гарантирует, что integration и E2E проверки не требуют доступной БД.
 
 ## Docker
 
-`docker-compose.yml` поднимает только PostgreSQL на порту `5434`. Приложение запускается командой `bun run dev`.
+`docker-compose.yml` поднимает только PostgreSQL и публикует его на `127.0.0.1:5734` (можно изменить через `POSTGRES_PORT`). Для локальной работы с Docker сначала поднимите БД и примените миграции из корня проекта:
 
-Для сборки и запуска Next.js в Docker:
+```bash
+docker compose up -d db
+bun run db:deploy
+bun run db:seed
+```
+
+Для сборки и запуска Next.js в Docker (в репозитории должен находиться закоммиченный `bun.lock`):
 
 ```bash
 docker build -t buyer-cabinet .
-docker run --rm -p 3000:3000 \
-  -e DATABASE_URL="postgresql://cabinet:password@host.docker.internal:5432/buyer_cabinet?schema=public" \
+docker run --rm --network buyer-cabinet -p 3000:3000 \
+  -e DATABASE_URL="postgresql://cabinet:cabinet_dev_password@db:5432/buyer_cabinet?schema=public" \
   buyer-cabinet
 ```
 
@@ -191,8 +197,8 @@ docker run --rm -p 3000:3000 \
 2. Импортировать этот репозиторий в Vercel как обычный Next.js проект.
 3. Root Directory оставить `.` (корень репозитория).
 4. Framework Preset — Next.js; Build Command — `bun run build` (либо значение по умолчанию Vercel).
-5. Для учебного демо добавьте переменные `DATABASE_URL` со значением build-only URL `postgresql://demo:demo@localhost:5432/demo?schema=public` и `USE_DEMO_DATA=true`. Prisma Client сможет сгенерироваться во время сборки, а Route Handler будет брать fixture и не станет подключаться к несуществующей базе.
-6. Для режима с PostgreSQL замените `DATABASE_URL` на реальную строку подключения, уберите `USE_DEMO_DATA` и примените миграции командой `bun run db:deploy` из безопасного deployment job или локально к production URL.
+5. Для Production с Neon задайте `DATABASE_URL` (pooled connection string для runtime) и `DATABASE_URL_UNPOOLED` (direct connection string для Prisma CLI и миграций). Убедитесь, что `USE_DEMO_DATA` не задан или не равен `true`.
+6. Применяйте миграции командой `bun run db:deploy` из deployment job или локально, предварительно проверив, что `DATABASE_URL_UNPOOLED` указывает на нужную БД. Не запускайте `bun run db:seed` против Production.
 7. Deploy и проверить HTTPS URL без авторизации.
 
 Не используйте `NEXT_PUBLIC_` для `DATABASE_URL` или `USE_DEMO_DATA`: конфигурация базы и переключатель fixture должны оставаться только на сервере.
