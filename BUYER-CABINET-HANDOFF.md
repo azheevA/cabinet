@@ -16,7 +16,7 @@
 
 ### Текущий статус Procurement Persistence
 
-Этапы 1, 2A, 2B и 2C применены пользователем к локальной PostgreSQL и прошли полный CI. Этап 2B зафиксирован в commit `fdbcefb` (`Add persistent procurement requests`), этап 2C — в commit `90015fa` (`Add persistent supplier offers and allocations`). Последняя подтверждённая проверка 2C: 75 unit + 6 integration + 15 E2E = 96 тестов; миграция и seed завершились успешно. Пакет 2D применён в рабочее дерево пользователя, но первая попытка `db:generate` выявила ошибку Prisma P1012 для составной 1:1 relation `SupplierPurchaseOrderItem → ProcurementAllocation`. Попытка `db:deploy` завершилась ошибкой внутри транзакции. Проверка локальной БД показала, что таблицы/функция пакета 2D не созданы; запись `_prisma_migrations` осталась незавершённой (`finished_at = NULL`, `rolled_back_at = NULL`, `logs = NULL`). Подготовлен корректирующий пакет с compound unique и согласованным `ON CONFLICT`; перед повторным deploy требуется проверить SQL в транзакции с последующим ROLLBACK и отметить неудачную миграцию rolled back. Production migrations/deploy для persistence-этапов не выполнялись.
+Этапы 1, 2A, 2B, 2C и 2D применены пользователем к локальной PostgreSQL. Этапы 2B, 2C и 2D зафиксированы соответственно в commits `fdbcefb`, `90015fa` и `a208dbb` (`Add persistent supplier purchase order generation`). Последний подтверждённый полный локальный `bun run ci` после 2D: 87 unit + 10 integration + 15 E2E = 112 тестов; Prisma generate, TypeScript, ESLint и Next.js production build завершились успешно. Миграции 2D `20261221200000_add_supplier_purchase_orders` и `20261221201000_fix_supplier_purchase_order_generation_ambiguity` применены к локальной PostgreSQL `localhost:5734`. В ходе recovery были исправлены Prisma compound unique, конфликт имён CHECK/constraint trigger и неоднозначность `supplierId` в PL/pgSQL; последняя устранена отдельной forward migration. Все ошибки 2D закрыты локальным CI. Persistence-миграции 2A–2D в Neon/Production не запускались.
 
 ### Подтверждённые проверки Production
 
@@ -122,7 +122,8 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - `prisma/migrations/20261221183000_add_organizations_and_suppliers/` — Organization / Supplier;
 - `prisma/migrations/20261221190000_add_procurement_requests/` — закупочные циклы;
 - `prisma/migrations/20261221193000_add_supplier_offers_revisions_allocations/` — предложения, редакции и распределения;
-- `prisma/migrations/20261221200000_add_supplier_purchase_orders/` — пакет 2D; первая локальная попытка применения завершилась ошибкой и была полностью откачена PostgreSQL.
+- `prisma/migrations/20261221200000_add_supplier_purchase_orders/` — пакет 2D, модели SupplierPurchaseOrder и SupplierPurchaseOrderItem, функция генерации и ограничения; успешно применена локально.
+- `prisma/migrations/20261221201000_fix_supplier_purchase_order_generation_ambiguity/` — forward fix для PL/pgSQL output variable `supplierId`; успешно применена локально.
 - `prisma/seed.ts` — загрузка учебной заявки №853933.
 - `prisma/seed-safety.ts` — защита seed от случайного запуска на Production/удалённой БД без подтверждения.
 - `public/materials/invoice-demo.pdf` — учебный PDF-счёт.
@@ -139,9 +140,9 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - `ProcurementRequest`, `ProcurementRequestItem` — постоянный закупочный цикл и снимки запрошенных позиций;
 - `SupplierOffer`, `OfferRevision` — предложение реального поставщика и неизменяемые версии коммерческих условий;
 - `ProcurementAllocation` — выбранное количество из конкретной версии предложения для конкретной закупочной позиции;
-- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` — сформированный заказ поставщику и неизменяемые снимки его строк (пакет 2D; до успешного recovery и повторной миграции считать подготовленными, а не действующими).
+- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` — постоянный заказ поставщику и неизменяемые снимки его строк (пакет 2D; миграции применены локально).
 
-Основные enum: `PaymentStatus`, `ProcessingStatus`, `ItemStatus`, `ProcurementRequestStatus`, `SupplierOfferStatus`, `OfferCompatibility`, `SupplierPurchaseOrderStatus` (добавляется пакетом 2D).
+Основные enum: `PaymentStatus`, `ProcessingStatus`, `ItemStatus`, `ProcurementRequestStatus`, `SupplierOfferStatus`, `OfferCompatibility`, `SupplierPurchaseOrderStatus`.
 
 ### Идентификаторы исходных позиций
 
@@ -199,7 +200,7 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 
 ### SupplierPurchaseOrder и SupplierPurchaseOrderItem — пакет 2D
 
-Пакет 2D проектирует постоянные заказы поставщикам и атомарную SQL-функцию `generate_supplier_purchase_orders(organizationId, procurementRequestId)`:
+Пакет 2D реализует постоянные заказы поставщикам и атомарную SQL-функцию `generate_supplier_purchase_orders(organizationId, procurementRequestId)`:
 
 - один заказ создаётся на пару `Organization + ProcurementRequest + Supplier`; составной unique key и блокировка строки `ProcurementRequest FOR UPDATE` защищают от дублей и параллельной генерации;
 - генерация разрешена только для открытого закупочного цикла, в котором каждая позиция полностью распределена;
@@ -214,7 +215,7 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - повторный вызов генерации для уже завершённого цикла возвращает существующие заказы без создания новых;
 - миграция не импортирует демо-предложения и не создаёт заказы из `demo-offers.ts`.
 
-В исходном snapshot пакет 2D добавляет Prisma-модели, SQL migration, migration-contract tests, PostgreSQL integration tests и server-only helper без публичного API route. DB integration test подключается только к локальному `localhost/127.0.0.1:5734/buyer_cabinet`, создаёт fixture внутри транзакции и откатывает её; к Neon/Production он не подключается. GitHub Actions поднимает PostgreSQL 18 service и применяет миграции перед CI. Локальный интеграционный тест включается только при точном совпадении host, port и database; в остальных случаях он пропускается. Helper нельзя вызывать до реализации аутентификации и проверки права пользователя на переданный `organizationId`.
+В составе этапа 2D добавлены Prisma-модели, SQL migrations, migration-contract tests, PostgreSQL integration tests и server-only helper без публичного API route; обе миграции применены к локальной БД. DB integration test подключается только к локальному `localhost/127.0.0.1:5734/buyer_cabinet`, создаёт fixture внутри транзакции и откатывает её; к Neon/Production он не подключается. GitHub Actions поднимает PostgreSQL 18 service и применяет миграции перед CI. Локальный интеграционный тест включается только при точном совпадении host, port и database; в остальных случаях он пропускается. Helper нельзя вызывать до реализации аутентификации и проверки права пользователя на переданный `organizationId`.
 
 ### Что ещё не персистентно
 
@@ -259,26 +260,26 @@ bun run ci
 
 ## 6. Тесты и CI
 
-Последний подтверждённый пользователем полный локальный `bun run ci` выполнен после применения пакета 2C:
+Последний подтверждённый пользователем полный локальный `bun run ci` после 2D:
 
-| Проверка                        |     Результат |
-| ------------------------------- | ------------: |
-| Unit                            |     75 passed |
-| Integration                     |      6 passed |
-| Playwright E2E                  |     15 passed |
-| Всего автоматизированных тестов | **96 passed** |
-| Prisma generate                 |          PASS |
-| TypeScript (`tsc --noEmit`)     |          PASS |
-| ESLint (`--max-warnings=0`)     |          PASS |
-| Next.js 16.5.1 production build |          PASS |
+| Проверка | Результат |
+|---|---:|
+| Unit | 87 passed |
+| Integration | 10 passed |
+| Playwright E2E | 15 passed |
+| Всего автоматизированных тестов | **112 passed** |
+| Prisma generate | PASS |
+| TypeScript (`tsc --noEmit`) | PASS |
+| ESLint (`--max-warnings=0`) | PASS |
+| Next.js 16.5.1 production build | PASS |
 
-Миграции 2A, 2B и 2C успешно применены пользователем к локальной PostgreSQL `localhost:5734`; seed 2B и 2C выполнены успешно. Пакет 2D применён в рабочее дерево, но DB migration не применена; первая попытка полностью откатила DDL.
+Миграции 2A–2D успешно применены пользователем к локальной PostgreSQL `localhost:5734`; seed 2B и 2C выполнены успешно. Для 2D seed не требовался. Forward migration `20261221201000_fix_supplier_purchase_order_generation_ambiguity` также применена. Production/Neon migrations для persistence-этапов не выполнялись.
 
 Интеграционный тест `GET /api/health > returns 503 when PostgreSQL cannot be reached` намеренно пишет `Database readiness check failed Error` в stderr. Это ожидаемый вывод теста, сам тест проходит успешно.
 
 Маршруты production build в последнем выводе включали `/`, `/_not-found`, `/api/health`, `/api/orders/[number]`, `/apple-icon.png`, `/icon.svg`, `/robots.txt`, `/sitemap.xml`.
 
-Пакет 2B подтверждён пользователем: Prisma generate, migration deploy, seed и полный CI завершились успешно (90/90). Пакет 2C также подтверждён: migration deploy и seed успешны, полный CI — 96/96. Пакет 2D: первая попытка `db:generate` выявила Prisma P1012; первая попытка `db:deploy` завершилась ошибкой внутри транзакции. Проверка БД подтвердила отсутствие PO-таблиц и generation function, незавершённая запись `_prisma_migrations` имеет `logs = NULL`. Первый корректирующий пакет устранил Prisma P1012 через compound unique, но SQL-проба выявила совпадение имени CHECK constraint и deferred constraint trigger `SupplierPurchaseOrder_total_check`; повторный `db:deploy` после этого также завершился ошибкой. Следующий фикс переименовывает trigger в `SupplierPurchaseOrder_total_deferred_trigger`, сокращает имя compound unique index и добавляет регрессионные тесты. После успешной SQL-пробы требуется повторно выполнить `migrate resolve --rolled-back` (предыдущий resolve уже был использован перед неудачным повторным deploy), затем deploy. При будущих изменениях ориентироваться на фактический вывод тестов, а не на устаревшие цифры из более ранних handoff.
+Recovery 2D включал исправление Prisma compound unique, переименование конфликтовавшего deferred constraint trigger, синхронизацию имени индекса и отдельную forward migration для устранения неоднозначности PL/pgSQL output-поля `supplierId`. Финальное подтверждение: deploy обеих 2D migrations успешен, PO generation integration tests 4/4, полный CI 112/112. Детали сохранены в `docs/RECOVERY-2D-MIGRATION.md`.
 
 ## 7. Git и текущее состояние веток
 
@@ -290,7 +291,7 @@ bun run ci
 - Текущая рабочая ветка: **`feat/procurement-persistence`**.
 - Ветка создана от актуальной локальной `main` после `git fetch cabinet` и `git pull --ff-only cabinet main`.
 - При создании `feat/procurement-persistence` `git status -sb` показал чистую рабочую директорию.
-- Последний подтверждённый локальный commit в feature branch после этапа 2C: `90015fa Add persistent supplier offers and allocations`.
+- Последний подтверждённый локальный commit в feature branch после этапа 2D: `a208dbb Add persistent supplier purchase order generation`.
 - Файл `cabinet.zip` был вынесен из корня проекта в родительский каталог (`..\cabinet.zip`); не добавлять архив в Git.
 
 Полезные недавние коммиты:
@@ -385,13 +386,15 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 ### Текущие ограничения
 
-- Авторизация, пользователи и роли ещё не реализованы.
+- Аутентификация, пользователи, membership и роли ещё не реализованы.
 - Публичные write API для закупок отсутствуют.
-- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` описаны пакетом 2D, но миграция локально пока не применена; проверка `to_regclass` подтвердила отсутствие обеих таблиц и generation function. После повторной неудачной попытки deploy запись миграции снова требует `migrate resolve --rolled-back`; выполнять resolve только после успешной SQL-пробы исправленного файла.
+- В схеме пока нет `User`, `OrganizationMembership` или audit/event log; membership/roles и запись актора для смены статусов не реализованы.
+- `Organization.isDemo` — только флаг; текущие SQL-функции/триггеры не следует считать полноценной политикой запрета коммерческих операций для demo tenant.
+- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` созданы миграцией 2D и доступны в локальной PostgreSQL. Генерация реализована как server-only helper над SQL-функцией; публичного procurement route пока нет.
 - Реальные Supplier / SupplierOffer / OfferRevision / ProcurementAllocation не загружаются из текущих training fixtures; демонстрационные offers, allocations, alternative requests и purchase-order drafts по-прежнему существуют только в React state.
 - UI и серверные операции ещё не подключены к новым коммерческим DB-моделям.
 - Пакет 2C применён пользователем и прошёл полный CI (96/96); commit `90015fa`.
-- Пакет 2D был применён к рабочему дереву из snapshot `cabinet-2d-source.zip`, но первая попытка DB migration откатилась; recovery описан в `docs/RECOVERY-2D-MIGRATION.md`.
+- Пакет 2D применён к локальной PostgreSQL, обе миграции завершены, полный CI прошёл (112/112); commit `a208dbb`. История восстановления описана в `docs/RECOVERY-2D-MIGRATION.md`.
 - Миграции и CI выполняются локально. Не запускать новые миграции на Neon / Production без отдельного согласования.
 - При расхождении документации источником истины считать текущую Prisma schema, SQL migration и фактический вывод тестов.
 
@@ -424,23 +427,24 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 ### Текущая ветка
 
-`feat/procurement-persistence`. Перед локальными изменениями проверять `git status -sb`, `git log -3 --oneline` и upstream.
+`feat/procurement-persistence`. Последний подтверждённый commit — `a208dbb`. Перед локальными изменениями проверять `git status -sb`, `git log -3 --oneline` и upstream.
 
 ### Статус persistence
 
 - Этап 1 — разделение числового UI ID и UUID `OrderItem`: PATCH применён пользователем, полный CI прошёл.
 - Этап 2A — `Organization`, `Supplier`, `Order.organizationId`: миграция `20261221183000_add_organizations_and_suppliers` применена пользователем к локальной PostgreSQL; полный `bun run ci` прошёл (64 unit + 6 integration + 15 E2E = 85 тестов).
-- Этап 2B — `ProcurementRequest` / `ProcurementRequestItem`: миграция `20261221190000_add_procurement_requests` применена пользователем к локальной PostgreSQL; seed выполнен, полный `bun run ci` прошёл (69 unit + 6 integration + 15 E2E = 90 тестов). Последний подтверждённый commit: `fdbcefb`.
+- Этап 2B — `ProcurementRequest` / `ProcurementRequestItem`: миграция `20261221190000_add_procurement_requests` применена пользователем к локальной PostgreSQL; seed выполнен, полный `bun run ci` прошёл (69 unit + 6 integration + 15 E2E = 90 тестов). Commit: `fdbcefb`.
 - Этап 2C — `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`: миграция применена пользователем, seed выполнен, полный CI прошёл (75 unit + 6 integration + 15 E2E = 96); commit `90015fa`.
-- Этап 2D — первая попытка применения выявила Prisma P1012 (compound one-to-one unique) и завершилась SQL-ошибкой. PostgreSQL транзакция откатила весь DDL; `_prisma_migrations` содержит незавершённую запись с `logs = NULL`. Первый фикс compound unique устранил Prisma P1012; SQL-проба выявила duplicate name между CHECK constraint и deferred constraint trigger. Следующий фикс переименовывает trigger, синхронизирует короткое имя индекса и добавляет регрессионный тест. Перед повторным deploy обязательны успешная SQL-проба и новый `migrate resolve --rolled-back`.
+- Этап 2D — `SupplierPurchaseOrder`, `SupplierPurchaseOrderItem` и атомарная SQL-генерация. Миграции `20261221200000_add_supplier_purchase_orders` и `20261221201000_fix_supplier_purchase_order_generation_ambiguity` применены к локальной PostgreSQL. Полный CI прошёл: 87 unit + 10 integration + 15 E2E = 112; commit `a208dbb`.
 
 ### Следующие этапы
 
-1. Применить и проверить 2D только на локальной PostgreSQL `127.0.0.1:5734`.
-2. Проверить атомарную генерацию заказов поставщикам, полный allocation, идемпотентность, повторный вызов и ограничения сумм строк/шапок.
-3. Реализовать защищённые CRUD-операции для реальных suppliers/offers/revisions/allocations, аутентификацию, tenant authorization и аудит до публичных write endpoints.
-4. Подключить Procurement Workspace к persistent API вместо React demo state только после появления проверенной аутентификации и организационного контекста; не импортировать training fixtures в коммерческие таблицы.
-5. Только после локальной миграции, CI, Preview-проверки и явного решения рассматривать deployment / миграции на Production.
+1. 2E-A: усилить PostgreSQL concurrency tests на независимых соединениях (две одновременные генерации одного цикла; allocation против generation; конкурирующие allocation на одну позицию; revision/withdraw против allocation/generation). Текущий CI подтверждает последовательную идемпотентность, но не полноценный race-test.
+2. 2E-B: уточнить жизненный цикл PO. Добавить аудит переходов (actor, from/to, reason, timestamp, correlation/request ID); определить отмену и повторное оформление; добавить модель receipts/deliveries прежде чем разрешать `PARTIALLY_FULFILLED` / `FULFILLED` в реальной работе.
+3. 2E-C: выбрать провайдера аутентификации, спроектировать User + OrganizationMembership и минимальные роли/permissions. Организационный контекст получать только из проверенной server session и membership, не из client-supplied `organizationId`.
+4. 2E-D: реализовать защищённые CRUD/read API для suppliers/offers/revisions/allocations/orders, проверяя tenant membership и capability на каждом запросе. `server-only` helper сам по себе не является authorization boundary.
+5. 2F: подключить Procurement Workspace к persistent API вместо React demo state только после готовой auth, tenant authorization, audit и concurrency tests; не импортировать training fixtures в коммерческие таблицы.
+6. Перед Production: отдельная Preview-проверка, review миграций/permissions и явное согласование; persistence migrations пока только локальные.
 
 ## 13. Ключевые подтверждённые результаты
 
@@ -453,13 +457,13 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 - После 2A полный локальный `bun run ci` прошёл: 64 unit + 6 integration + 15 E2E = 85 тестов; Prisma generate, TypeScript, ESLint и Next.js production build — PASS.
 - Пакет 2B применён пользователем: `ProcurementRequest`, `ProcurementRequestItem`, guarded demo backfill и idempotent demo seed; полный CI — 90/90 тестов.
 - Пакет 2C применён пользователем: `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, immutable revisions и DB-level allocation guards; commit `90015fa`, полный CI — 96/96.
-- Пакет 2D подготовлен и применён к рабочему дереву, но не к БД. Первая миграция была полностью откачена; recovery требует compound-unique исправления и последующего исправления duplicate name у deferred constraint trigger; затем успешной SQL-пробы в транзакции с ROLLBACK, нового `migrate resolve --rolled-back` и повторного deploy.
+- Пакет 2D успешно применён к локальной БД; после нескольких корректирующих итераций миграции выполнены, PostgreSQL generation integration tests прошли 4/4, полный CI прошёл 112/112. Последний commit — `a208dbb`.
 - Procurement Workspace всё ещё является demo UI: коммерческие DB-модели не подключены к публичному persistent API; аутентификация и tenant authorization должны предшествовать такому подключению.
 
 
 ## 15. Последнее состояние handoff
 
-- Последний подтверждённый пользовательский commit до пакета 2D: `90015fa` (`Add persistent supplier offers and allocations`).
-- Этапы 1, 2A, 2B и 2C подтверждены локальным применением и CI; 2D ожидает recovery после неудачной первой попытки.
-- Для следующей итерации использовать новый commit после успешного recovery 2D и полного локального CI.
+- Последний подтверждённый пользовательский commit: `a208dbb` (`Add persistent supplier purchase order generation`) на ветке `feat/procurement-persistence`.
+- Этапы 1, 2A, 2B, 2C и 2D подтверждены локальным применением; полный CI после 2D — 112/112.
+- Следующий этап 2E — аудит и усиление конкурентных операций, жизненного цикла PO, аудита действий и auth/tenant authorization.
 - Ни одна persistence-миграция 2A–2D не должна запускаться на Neon / Production без отдельного согласования.
