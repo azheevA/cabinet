@@ -32,6 +32,7 @@ function makeDatabaseRecord() {
     payer: { ...demoOrder.payer },
     invoice: { ...demoOrder.invoice },
     items: demoOrder.items.map((item) => ({
+      id: `00000000-0000-4000-8000-${String(item.id).padStart(12, "0")}`,
       position: item.id,
       clientName: item.clientName,
       supplierName: item.supplierName,
@@ -76,7 +77,18 @@ describe("getOrderByNumber database mode", () => {
         items: { orderBy: { position: "asc" } },
       },
     });
-    expect(result).toEqual({ ...demoOrder, paymentStatus: "paid" });
+    expect(result).toEqual({
+      ...demoOrder,
+      paymentStatus: "paid",
+      items: demoOrder.items.map((item) => ({
+        ...item,
+        databaseId: record.items[item.id - 1].id,
+      })),
+    });
+    expect(result?.items[0]).toMatchObject({
+      id: 1,
+      databaseId: "00000000-0000-4000-8000-000000000001",
+    });
   });
 
   it("returns null when the requested order does not exist", async () => {

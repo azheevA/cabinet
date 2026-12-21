@@ -2,6 +2,9 @@ import "dotenv/config";
 import orderData from "../src/entities/order/model/demo-order.json";
 import { assertSafeSeedTarget } from "./seed-safety";
 
+// This stable ID is also inserted by the organization backfill migration.
+const DEMO_ORGANIZATION_ID = "10000000-0000-4000-8000-000000000001";
+
 async function main() {
   const target = assertSafeSeedTarget(process.env.DATABASE_URL);
   const { prisma } = await import("../src/shared/lib/db/prisma");
@@ -34,16 +37,30 @@ async function main() {
 
   try {
     await prisma.$transaction(async (tx) => {
+      const demoOrganization = await tx.organization.upsert({
+        where: { id: DEMO_ORGANIZATION_ID },
+        create: {
+          id: DEMO_ORGANIZATION_ID,
+          name: "Демонстрационная организация",
+          isDemo: true,
+        },
+        // Preserve a name edited by an operator after initial creation.
+        update: {},
+        select: { id: true },
+      });
+
       const seededOrder = await tx.order.upsert({
         where: { number: order.number },
         create: {
           number: order.number,
           ...orderFields,
+          organizationId: demoOrganization.id,
           payer: { create: payer },
           invoice: { create: invoice },
         },
         update: {
           ...orderFields,
+          organizationId: demoOrganization.id,
           payer: {
             upsert: {
               create: payer,

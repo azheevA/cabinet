@@ -55,6 +55,7 @@ export async function getOrderByNumber(number: string): Promise<Order | null> {
       note: record.invoice.note
     },
     items: record.items.map((item) => ({
+      databaseId: item.id,
       id: item.position,
       clientName: item.clientName,
       supplierName: item.supplierName,
