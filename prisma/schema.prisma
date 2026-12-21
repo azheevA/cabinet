@@ -24,6 +24,13 @@ enum ItemStatus {
   PENDING
 }
 
+enum ProcurementRequestStatus {
+  DRAFT
+  IN_PROGRESS
+  COMPLETED
+  CANCELLED
+}
+
 model Organization {
   id        String     @id @default(uuid())
   name      String
@@ -69,7 +76,8 @@ model Order {
   organization      Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
   payer             Payer?
   invoice           Invoice?
-  items             OrderItem[]
+  items               OrderItem[]
+  procurementRequests ProcurementRequest[]
 
   @@index([processingStatus, paymentStatus])
   @@index([organizationId, createdAt])
@@ -114,8 +122,49 @@ model OrderItem {
   lineTotalKopecks   Int?
   shippingEta        String?
   status             ItemStatus
-  order              Order      @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  order                   Order                     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  procurementRequestItems ProcurementRequestItem[]
 
   @@unique([orderId, position])
+  // Enables a procurement line to prove that its source item belongs to the request's order.
+  @@unique([id, orderId])
   @@index([orderId, status])
+}
+
+model ProcurementRequest {
+  id             String                   @id @default(uuid())
+  organizationId String
+  orderId        String
+  cycleNumber    Int                      @default(1)
+  status         ProcurementRequestStatus @default(DRAFT)
+  createdAt      DateTime                 @default(now())
+  updatedAt      DateTime                 @updatedAt
+  order          Order                    @relation(fields: [orderId, organizationId], references: [id, organizationId], onDelete: Restrict)
+  items          ProcurementRequestItem[]
+
+  // A single order may have later procurement cycles, but a cycle number is unique within that order.
+  @@unique([organizationId, orderId, cycleNumber])
+  // Composite keys are used by tenant- and order-scoped child foreign keys.
+  @@unique([id, organizationId, orderId])
+  @@index([organizationId, status, createdAt])
+}
+
+model ProcurementRequestItem {
+  id                   String             @id @default(uuid())
+  organizationId       String
+  procurementRequestId String
+  requestOrderId       String
+  sourceOrderId        String
+  sourceOrderItemId    String
+  position             Int
+  clientName           String
+  requestedQuantity    Int
+  unit                 String
+  createdAt            DateTime           @default(now())
+  procurementRequest  ProcurementRequest @relation(fields: [procurementRequestId, organizationId, requestOrderId], references: [id, organizationId, orderId], onDelete: Cascade)
+  sourceOrderItem      OrderItem           @relation(fields: [sourceOrderItemId, sourceOrderId], references: [id, orderId], onDelete: Restrict)
+
+  @@unique([procurementRequestId, sourceOrderItemId])
+  @@index([organizationId, procurementRequestId])
+  @@index([sourceOrderId, sourceOrderItemId])
 }

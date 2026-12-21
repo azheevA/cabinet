@@ -14,6 +14,10 @@
 
 Публичный Production deployment работает на Vercel и подключён к Neon PostgreSQL. Основной домен Production изменён с `buyer-cabinet-five.vercel.app` на **`buyer-cabinet-prisma-online.vercel.app`**. Старый домен больше не использовать как canonical или основной URL проекта.
 
+### Текущий статус Procurement Persistence
+
+Этапы 1 и 2A применены локально и прошли CI. Пакет 2B подготовлен, но ещё не подтверждён локальным применением и CI. Production migrations/deploy для этих этапов не выполнялись.
+
 ### Подтверждённые проверки Production
 
 | Проверка                          | Результат                                                                          |
@@ -121,41 +125,63 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - `tests/unit/`, `tests/integration/`, `tests/e2e/` — автоматические тесты.
 - `.github/workflows/ci.yml` — CI workflow.
 
-## 4. Prisma, текущая схема БД и важная проблема ID
+## 4. Prisma, текущая схема БД и идентификаторы
 
-На момент аудита `prisma/schema.prisma` содержит четыре модели:
+Текущая Prisma-схема включает модели:
 
-- `Order`;
-- `Payer`;
-- `Invoice`;
-- `OrderItem`.
+- `Organization` и `Supplier` — организационная основа и справочник реальных поставщиков;
+- `Order`, `Payer`, `Invoice`, `OrderItem` — исходная заявка и связанные документы;
+- `ProcurementRequest`, `ProcurementRequestItem` — постоянный закупочный цикл и снимки запрошенных позиций.
 
-Также есть enum `PaymentStatus`, `ProcessingStatus`, `ItemStatus`.
+Основные enum: `PaymentStatus`, `ProcessingStatus`, `ItemStatus`, `ProcurementRequestStatus`.
 
-`OrderItem` в PostgreSQL имеет:
+### Идентификаторы исходных позиций
 
-- `id String @id @default(uuid())` — реальный UUID;
-- `orderId String` — FK на `Order`;
-- `position Int` — номер позиции в заказе;
-- `@@unique([orderId, position])`.
+Проблема потери UUID исправлена в первом persistence-пакете:
 
-**Критически важное несовпадение DB и UI:** в `src/entities/order/api/get-order.ts` при маппинге выполняется `id: item.position`. Таким образом настоящий `record.id` UUID теряется, а frontend получает числовой номер позиции. В `src/entities/order/model/types.ts` `OrderItem.id: number`. В закупочных типах `ProcurementItem.id: number`, `SupplierOffer.orderItemId: number`, и `demo-offers.ts` использует эти числовые ID.
+- `OrderItem.id` в PostgreSQL — UUID и постоянный идентификатор строки;
+- `OrderItem.position` — номер позиции в пределах исходной заявки;
+- API `OrderItem.databaseId` передаёт `record.id`;
+- API `OrderItem.id` по-прежнему содержит числовой `position`, чтобы не ломать существующий UI;
+- в статическом demo fixture `databaseId: null`, потому что fixture не является строкой PostgreSQL.
 
-Перед постоянным хранением закупок нужно исправить это без поломки UI:
+Не использовать `position` или числовой frontend `id` как внешний ключ в новых persistent-моделях.
 
-- оставить существующий числовой `id`/`position` для отображаемого номера позиции, если это нужно текущим компонентам;
-- добавить в API-модель поле вроде `databaseId: string`, содержащее UUID `record.id`;
-- новые закупочные FK должны ссылаться на настоящий UUID `OrderItem.id` или на UUID новой `ProcurementRequestItem`;
-- не использовать `position` как постоянный FK;
-- не пересоздавать существующие OrderItem и не менять их UUID без отдельной миграционной необходимости.
+### Organization и Supplier
+
+Миграция `20261221183000_add_organizations_and_suppliers` добавила:
+
+- `Organization` как tenant root;
+- `Supplier`, привязанный к одной организации;
+- обязательный `Order.organizationId`;
+- составные уникальные ключи `Order(id, organizationId)` и `Supplier(id, organizationId)` для будущих tenant-scoped FK.
+
+Миграция безопасно назначила демонстрационную организацию только известной учебной заявке №853933. Если остались другие старые заказы без понятной организации, она останавливается, не назначая им demo tenant автоматически.
+
+### ProcurementRequest и ProcurementRequestItem
+
+Миграция `20261221190000_add_procurement_requests` добавляет постоянные закупочные циклы:
+
+- `ProcurementRequest` принадлежит исходному `Order` и той же `Organization`;
+- `cycleNumber` начинается с 1; уникальность `(organizationId, orderId, cycleNumber)` позволяет несколько последовательных циклов, но не два цикла с одним номером для одного заказа;
+- `ProcurementRequestStatus`: `DRAFT`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`;
+- `ProcurementRequestItem` сохраняет исходный UUID `OrderItem`, номер позиции, наименование, количество и единицу измерения на момент создания цикла;
+- составные FK проверяют tenant принадлежность, принадлежность строки исходному заказу и связь с правильным закупочным циклом;
+- DB CHECK constraints запрещают нулевой/отрицательный номер цикла, номер позиции и запрошенное количество;
+- один source `OrderItem` может встретиться не более одного раза в одном procurement cycle;
+- `ON DELETE RESTRICT` не позволяет удалить исходный Order/OrderItem, пока на него ссылается закупочная история.
+
+Миграция создаёт начальный цикл №1 и snapshots только для известной учебной заявки №853933 и демонстрационной организации. Другие заказы автоматически не переводятся в закупку. `prisma/seed.ts` идемпотентно поддерживает этот учебный цикл и его позиции; поставщики и предложения из training fixtures не записываются в БД.
+
+### Что ещё не персистентно
+
+`SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` пока не реализованы в Prisma. Текущие предложения, распределения и черновики заказов остаются демонстрационными данными в React state.
 
 ### Prisma 7 configuration
 
 `prisma7.config.ts` загружает локальный `.env` через `dotenv/config`. URL для миграций читается из `DATABASE_URL_UNPOOLED`. Runtime Prisma Client получает `DATABASE_URL` и создаёт `PrismaNeon`, если hostname заканчивается на `.neon.tech`, иначе `PrismaPg`.
 
 В `schema.prisma` datasource содержит только `provider = "postgresql"`; URL вынесен в `prisma7.config.ts`. Генерируемый клиент импортируется из `src/shared/lib/db/generated`.
-
-На последней проверке существовала только миграция `20261220165000_init`.
 
 ## 5. Локальная разработка
 
@@ -190,24 +216,26 @@ bun run ci
 
 ## 6. Тесты и CI
 
-Последний полный локальный `bun run ci`, выполненный после исправления Production domain в SEO metadata, завершился успешно:
+Последний подтверждённый пользователем полный локальный `bun run ci` выполнен после применения пакета 2A:
 
 | Проверка                        |     Результат |
 | ------------------------------- | ------------: |
-| Unit                            |     60 passed |
+| Unit                            |     64 passed |
 | Integration                     |      6 passed |
 | Playwright E2E                  |     15 passed |
-| Всего автоматизированных тестов | **81 passed** |
+| Всего автоматизированных тестов | **85 passed** |
 | Prisma generate                 |          PASS |
 | TypeScript (`tsc --noEmit`)     |          PASS |
 | ESLint (`--max-warnings=0`)     |          PASS |
 | Next.js 16.5.1 production build |          PASS |
 
+Миграция `20261221183000_add_organizations_and_suppliers` также успешно применена пользователем к локальной PostgreSQL `localhost:5734`.
+
 Интеграционный тест `GET /api/health > returns 503 when PostgreSQL cannot be reached` намеренно пишет `Database readiness check failed Error` в stderr. Это ожидаемый вывод теста, сам тест проходит успешно.
 
 Маршруты production build в последнем выводе включали `/`, `/_not-found`, `/api/health`, `/api/orders/[number]`, `/apple-icon.png`, `/icon.svg`, `/robots.txt`, `/sitemap.xml`.
 
-При будущих изменениях ориентироваться на фактический вывод тестов, а не на устаревшие цифры из более ранних handoff.
+Пакет 2B ещё не прогнан пользователем через Prisma generate / migration deploy / полный CI. При будущих изменениях ориентироваться на фактический вывод тестов, а не на устаревшие цифры из более ранних handoff.
 
 ## 7. Git и текущее состояние веток
 
@@ -302,53 +330,30 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 ## 10. Архитектурный аудит и состояние procurement persistence
 
-### Текущая проблема идентификаторов
+### Уже реализовано
 
-Frontend order model:
+1. DB UUID исходного `OrderItem` передаётся в API как `databaseId`, не меняя числовой UI `id` / `position`.
+2. В Prisma добавлены `Organization` и `Supplier`; существующие `Order` привязаны к организации.
+3. В Prisma добавлены `ProcurementRequest` и `ProcurementRequestItem` с составными FK и защитой source-order consistency.
+4. Для известной учебной заявки №853933 предусмотрен начальный закупочный цикл №1 и 10 snapshot-позиций.
+5. Seed идемпотентно обновляет только демонстрационную организацию, исходную заявку и её цикл №1. Он не создаёт фиктивные Supplier / SupplierOffer records.
 
-```ts
-export interface OrderItem {
-  id: number;
-  // ...
-}
-```
+### Текущие ограничения
 
-`get-order.ts` сейчас отображает `record.position` как `id`, теряя UUID `record.id`. Procurement-типы используют `ProcurementItem.id: number` и `SupplierOffer.orderItemId: number`.
+- Авторизация, пользователи и роли ещё не реализованы.
+- Публичные write API для закупок отсутствуют.
+- `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, `SupplierPurchaseOrder`, `SupplierPurchaseOrderItem` ещё не persistent-модели.
+- Существующие учебные offers, allocations, alternative requests и purchase-order drafts остаются в React state.
+- Миграции и CI выполняются локально. Не запускать новые миграции на Neon / Production без отдельного согласования.
+- Handoff отстаёт от кода в некоторых исторических разделах; при расхождении источником истины считать текущую Prisma schema, SQL migration и фактический вывод тестов.
 
-При переводе на постоянное хранение нужно сохранить номер позиции для UI, но передавать в backend UUID из БД. Предварительный вариант:
+### Правила для следующих этапов
 
-- `id: number` оставить для обратной совместимости UI / номера позиции на первом этапе;
-- добавить `databaseId: string` с `record.id`;
-- связи новых закупочных сущностей строить через UUID, а не через `position`;
-- постепенно перевести `SupplierOffer` и allocation request payload на UUID.
-
-### Предварительная целевая модель закупок (ещё НЕ реализована)
-
-Обсуждалась такая модель:
-
-- `Organization` — организация покупателя / tenant;
-- `Supplier` — поставщик;
-- `ProcurementRequest` — закупочный цикл, связанный с исходным `Order`;
-- `ProcurementRequestItem` — отдельная закупаемая позиция, при необходимости связанная с исходным `OrderItem` через UUID;
-- `SupplierOffer` — коммерческое предложение поставщика;
-- `OfferRevision` — история условий и цен, новые условия не перезаписывают предыдущую ревизию;
-- `ProcurementAllocation` — распределение количества по предложениям;
-- `SupplierPurchaseOrder` — заказ поставщику;
-- `SupplierPurchaseOrderItem` — immutable snapshot согласованной товарной позиции, цены и условий.
-
-`Shipment`, `Receipt`, расширенные комментарии и `ProcurementEvent` рассматривать для последующих этапов. `ProcurementEvent` особенно полезен после внедрения пользователей/ролей, чтобы фиксировать достоверного автора события.
-
-Это проектное направление, а не существующая реализация. Перед первой миграцией финально согласовать обязательность `Organization`/tenant isolation и способ привязки имеющегося демо-заказа к организации. В текущей схеме нет `User`, `Organization`, auth provider или настоящих ролей. Не добавлять публичные write API без авторизации и серверной проверки доступа.
-
-### Ограничения первой версии
-
-- Количество сейчас целочисленное: в `types.ts` применяется `Number.isSafeInteger`. Не вводить `Decimal` только на уровне Prisma, пока вся domain logic, UI, валидаторы и тесты не поддерживают дробные количества.
-- Деньги сейчас хранятся и рассчитываются в целых копейках. Сохранить точность без float; перед выбором `Int` или `BigInt` для новых моделей определить максимальные бизнес-лимиты и стратегию сериализации.
-- Каждое распределение должно ссылаться на предложение той же закупочной позиции.
-- Сумма распределённых количеств не должна превышать заказанную потребность; available quantity и min order quantity должны проверяться сервером внутри транзакции с защитой от конкурентных обновлений.
-- Создание заказов поставщикам должно быть атомарным и идемпотентным.
-- Заказы поставщикам должны хранить snapshot цены/артикула/срока, не зависеть от будущего изменения `SupplierOffer`.
-- Training supplier IDs и фиктивные данные из `demo-offers.ts` нельзя записывать в production как реальные предложения.
+- Все FK между закупочными сущностями должны включать tenant boundary через `organizationId` или composite FK к родительской сущности с проверенной организацией.
+- `ProcurementRequestItem` должен ссылаться на исходный `OrderItem` по `databaseId` / UUID, не по `position`.
+- Один исходный заказ может иметь несколько procurement cycles; номер цикла уникален в рамках пары organization + order.
+- Snapshot поля `clientName`, `requestedQuantity`, `unit`, `position` фиксируют исходную потребность на момент создания закупочного цикла.
+- Не создавать реальные Supplier / offers из `demo-offers.ts`; training fixtures никогда не должны молча становиться коммерческими данными.
 - Не удалять и не пересоздавать существующие `Order`, `OrderItem`, `Payer`, `Invoice`.
 
 ## 11. Рабочие правила и безопасность
@@ -368,29 +373,32 @@ export interface OrderItem {
 
 ### Текущая ветка
 
-`feat/procurement-persistence`, создана от актуальной `main`; на момент создания рабочая директория была чистой. Кодовые изменения по persistence на этой ветке ещё не вносились.
+`feat/procurement-persistence`. Перед локальными изменениями проверять `git status -sb`, `git log -3 --oneline` и upstream.
 
-### Ближайшая задача: первая итерация procurement data model
+### Статус persistence
 
-1. Проверить `git status -sb` и `git log -3 --oneline` перед продолжением.
-2. Добавить в order mapping доступ к UUID `OrderItem.id`, не ломая числовой `id`/позицию в UI.
-3. Финализировать схему `Organization`, `Supplier`, `ProcurementRequest`, `ProcurementRequestItem`, `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, `SupplierPurchaseOrder`, `SupplierPurchaseOrderItem`.
-4. Продумать безопасную миграцию и backfill для уже существующей БД. Не создавать фиктивные данные поставщиков из training fixtures.
-5. Добавить schema и миграцию сначала для локальной PostgreSQL `127.0.0.1:5734`.
-6. Проверить `prisma generate`, `prisma migrate dev`, состояние существующих строк и полный `bun run ci`.
-7. Отдельно разработать authentication/organization boundary до открытия публичных write endpoints.
-8. Затем реализовать серверные операции и интегрировать Procurement Workspace с БД вместо React demo state.
+- Этап 1 — разделение числового UI ID и UUID `OrderItem`: PATCH применён пользователем, полный CI прошёл.
+- Этап 2A — `Organization`, `Supplier`, `Order.organizationId`: миграция `20261221183000_add_organizations_and_suppliers` применена пользователем к локальной PostgreSQL; полный `bun run ci` прошёл (64 unit + 6 integration + 15 E2E = 85 тестов).
+- Этап 2B — схема `ProcurementRequest` / `ProcurementRequestItem`, миграция `20261221190000_add_procurement_requests`, seed и migration contract tests подготовлены в текущем пакете. Локальное применение миграции, Prisma validation/generate и полный CI ещё должен подтвердить пользователь.
 
-**Никаких изменений Production DB или Production deployment до локальной миграции, успешного CI, Preview-проверки и явного решения о публикации.**
+### Следующие этапы
 
----
+1. Применить и проверить 2B только на локальной PostgreSQL `127.0.0.1:5734`.
+2. После успешного CI перейти к `SupplierOffer` и `OfferRevision`: реальные предложения принадлежат конкретному Supplier и закупочной позиции; цены/условия версионируются.
+3. Добавить `ProcurementAllocation` с проверками принадлежности offer к той же procurement line и контроля количества.
+4. Добавить `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` с immutable snapshot согласованных условий.
+5. Реализовать защищённые серверные операции и организационный контекст до открытия публичных write endpoints.
+6. Подключить Procurement Workspace к persistent API вместо React demo state.
+7. Только после локальной миграции, CI, Preview-проверки и явного решения рассматривать deployment / миграции на Production.
 
 ## 13. Ключевые подтверждённые результаты
 
-- Production Buyer Cabinet работает на `https://buyer-cabinet-prisma-online.vercel.app/`.
+- Production Buyer Cabinet работает на `https://buyer-cabinet-prisma-online.vercel.app/`; Production в рамках persistence-пакетов не изменялся.
 - Основной Production SEO domain синхронизирован с этим URL.
 - Favicon и OG image опубликованы; публичный OG PNG отвечает HTTP 200.
 - Telegram social card после обновления кэша подтверждена пользователем как корректная.
-- Procurement Workspace сейчас является клиентским demo, а не persistent procurement backend.
-- Последний полный локальный CI: 60 unit + 6 integration + 15 E2E = 81 успешный тест; TypeScript, ESLint и Next production build также прошли.
-- Следующая активная ветка разработки: `feat/procurement-persistence`.
+- Первый persistence-пакет (UUID `OrderItem`) прошёл полный локальный `bun run ci`: 60 unit + 6 integration + 15 E2E = 81 тест.
+- Пакет 2A применён пользователем к локальной PostgreSQL: migration `20261221183000_add_organizations_and_suppliers` завершилась успешно.
+- После 2A полный локальный `bun run ci` прошёл: 64 unit + 6 integration + 15 E2E = 85 тестов; Prisma generate, TypeScript, ESLint и Next.js production build — PASS.
+- Пакет 2B подготовлен: `ProcurementRequest`, `ProcurementRequestItem`, guarded demo backfill, idempotent demo seed и migration contract tests. Его локальная проверка пользователем ещё ожидается.
+- Procurement Workspace всё ещё является demo UI: постоянные offers, allocations и supplier purchase orders ещё не реализованы.
