@@ -7,6 +7,9 @@ export default defineConfig({
   },
   test: {
     environment: "node",
+    // Integration fixtures share one local PostgreSQL database. Their teardown temporarily
+    // changes table triggers, so parallel test files can deadlock on PostgreSQL table locks.
+    fileParallelism: false,
     include: ["tests/unit/**/*.test.ts", "tests/integration/**/*.test.ts"],
     coverage: {
       provider: "v8",

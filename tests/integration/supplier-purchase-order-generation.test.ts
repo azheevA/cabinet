@@ -240,12 +240,16 @@ async function cleanupCommittedFixture(fixture: ProcurementFixture): Promise<voi
   const client = await pool.connect();
   await client.query("BEGIN");
   try {
-    // These three guards intentionally protect historical rows during normal use.
-    // They are disabled only inside this transaction to remove this test's isolated tenant.
+    // These guards intentionally protect historical rows during normal use.
+    // They are disabled only inside this transaction to remove this isolated local test tenant.
+    // Creating a PO now writes an append-only event, so its immutable guard must also be
+    // disabled temporarily before the fixture's event rows can be removed ahead of the PO.
     await client.query('ALTER TABLE "SupplierPurchaseOrderItem" DISABLE TRIGGER "SupplierPurchaseOrderItem_immutable"');
     await client.query('ALTER TABLE "SupplierPurchaseOrder" DISABLE TRIGGER "SupplierPurchaseOrder_delete_guard"');
+    await client.query('ALTER TABLE "SupplierPurchaseOrderEvent" DISABLE TRIGGER "SupplierPurchaseOrderEvent_immutable"');
     await client.query('ALTER TABLE "OfferRevision" DISABLE TRIGGER "OfferRevision_immutable"');
 
+    await client.query('DELETE FROM "SupplierPurchaseOrderEvent" WHERE "organizationId" = $1', [fixture.organizationId]);
     await client.query('DELETE FROM "SupplierPurchaseOrderItem" WHERE "organizationId" = $1', [fixture.organizationId]);
     await client.query('DELETE FROM "SupplierPurchaseOrder" WHERE "organizationId" = $1', [fixture.organizationId]);
     await client.query('DELETE FROM "ProcurementAllocation" WHERE "organizationId" = $1', [fixture.organizationId]);
@@ -259,6 +263,7 @@ async function cleanupCommittedFixture(fixture: ProcurementFixture): Promise<voi
     await client.query('DELETE FROM "Organization" WHERE "id" = $1', [fixture.organizationId]);
 
     await client.query('ALTER TABLE "OfferRevision" ENABLE TRIGGER "OfferRevision_immutable"');
+    await client.query('ALTER TABLE "SupplierPurchaseOrderEvent" ENABLE TRIGGER "SupplierPurchaseOrderEvent_immutable"');
     await client.query('ALTER TABLE "SupplierPurchaseOrder" ENABLE TRIGGER "SupplierPurchaseOrder_delete_guard"');
     await client.query('ALTER TABLE "SupplierPurchaseOrderItem" ENABLE TRIGGER "SupplierPurchaseOrderItem_immutable"');
     await client.query("COMMIT");
@@ -457,10 +462,10 @@ databaseDescribe("PostgreSQL supplier purchase order generation", () => {
         `UPDATE "SupplierPurchaseOrder" SET "status" = 'ACKNOWLEDGED' WHERE "id" = $1`,
         [purchaseOrderId],
       );
-      await client.query(
+      await savepoint("fulfillment_requires_receipt", () => client.query(
         `UPDATE "SupplierPurchaseOrder" SET "status" = 'FULFILLED' WHERE "id" = $1`,
         [purchaseOrderId],
-      );
+      ));
       await client.query("SET CONSTRAINTS ALL IMMEDIATE");
     });
   });

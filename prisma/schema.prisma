@@ -50,6 +50,41 @@ enum SupplierPurchaseOrderStatus {
   CANCELLED
 }
 
+enum SupplierReceiptStatus {
+  DRAFT
+  POSTED
+  VOIDED
+}
+
+enum SupplierDiscrepancyKind {
+  SHORTAGE
+  DAMAGE
+  QUALITY
+  WRONG_ITEM
+  OTHER
+}
+
+enum SupplierDiscrepancyStatus {
+  OPEN
+  RESOLVED
+  WAIVED
+}
+
+enum SupplierPurchaseOrderEventType {
+  CREATED
+  ISSUED
+  ACKNOWLEDGED
+  CANCELLED
+  SUPPLIER_REFERENCE_RECORDED
+  RECEIPT_CREATED
+  RECEIPT_POSTED
+  RECEIPT_VOIDED
+  DISCREPANCY_RECORDED
+  PARTIALLY_FULFILLED
+  FULFILLED
+  DISCREPANCY_RESOLVED
+}
+
 model Organization {
   id        String     @id @default(uuid())
   name      String
@@ -59,6 +94,8 @@ model Organization {
   orders    Order[]
   suppliers Supplier[]
   supplierPurchaseOrders SupplierPurchaseOrder[]
+  supplierReceipts SupplierReceipt[]
+  supplierPurchaseOrderEvents SupplierPurchaseOrderEvent[]
 }
 
 model Supplier {
@@ -285,6 +322,7 @@ model SupplierPurchaseOrder {
   supplierAddress          String?
   supplierEmail            String?
   supplierPhone            String?
+  supplierReference        String?
   totalKopecks             BigInt
   createdAt                DateTime                     @default(now())
   updatedAt                DateTime                     @updatedAt
@@ -292,7 +330,10 @@ model SupplierPurchaseOrder {
   procurementRequest       ProcurementRequest           @relation(fields: [procurementRequestId, requestOrganizationId, requestOrderId], references: [id, organizationId, orderId], onDelete: Restrict, map: "SupplierPurchaseOrder_request_fkey")
   supplier                 Supplier                     @relation(fields: [supplierId, supplierOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrder_supplier_fkey")
   items                    SupplierPurchaseOrderItem[]
+  receipts                 SupplierReceipt[]
+  events                   SupplierPurchaseOrderEvent[]
 
+  @@unique([id, organizationId], map: "SupplierPurchaseOrder_id_org_key")
   @@unique([id, organizationId, procurementRequestId], map: "SupplierPurchaseOrder_id_org_request_key")
   @@unique([organizationId, procurementRequestId, supplierId], map: "SupplierPurchaseOrder_request_supplier_key")
   @@index([organizationId, status, createdAt])
@@ -328,9 +369,97 @@ model SupplierPurchaseOrderItem {
   allocation               ProcurementAllocation  @relation(fields: [allocationId, allocationOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_allocation_fkey")
   requestItem              ProcurementRequestItem @relation(fields: [procurementRequestItemId, requestItemOrganizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_requestItem_fkey")
   offerRevision            OfferRevision          @relation(fields: [offerRevisionId, supplierOfferId, offerRevisionOrganizationId], references: [id, supplierOfferId, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderItem_offerRevision_fkey")
+  receiptItems             SupplierReceiptItem[]
 
   @@unique([id, organizationId])
+  @@unique([id, organizationId, supplierPurchaseOrderId], map: "SupplierPurchaseOrderItem_id_org_order_key")
   @@unique([allocationId, allocationOrganizationId], map: "SupplierPurchaseOrderItem_allocation_key")
   @@index([organizationId, supplierPurchaseOrderId])
   @@index([organizationId, procurementRequestItemId])
+}
+
+
+model SupplierReceipt {
+  id                       String               @id @default(uuid())
+  organizationId           String
+  supplierPurchaseOrderId  String
+  receiptNumber            String               @unique @default(dbgenerated("generate_supplier_receipt_number()"))
+  idempotencyKey           String
+  supplierDocumentNumber   String?
+  status                   SupplierReceiptStatus @default(DRAFT)
+  receivedAt               DateTime             @default(now())
+  postedAt                 DateTime?
+  note                     String?
+  createdAt                DateTime             @default(now())
+  updatedAt                DateTime             @updatedAt
+  organization             Organization          @relation(fields: [organizationId], references: [id], onDelete: Restrict, map: "SupplierReceipt_organization_fkey")
+  purchaseOrder            SupplierPurchaseOrder @relation(fields: [supplierPurchaseOrderId, organizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierReceipt_purchaseOrder_fkey")
+  items                    SupplierReceiptItem[]
+  events                   SupplierPurchaseOrderEvent[]
+
+  @@unique([id, organizationId, supplierPurchaseOrderId], map: "SupplierReceipt_id_org_po_key")
+  @@unique([organizationId, idempotencyKey], map: "SupplierReceipt_org_idempotency_key")
+  @@index([organizationId, supplierPurchaseOrderId, status, receivedAt], map: "SupplierReceipt_org_po_status_receivedAt_idx")
+}
+
+model SupplierReceiptItem {
+  id                         String                 @id @default(uuid())
+  organizationId             String
+  supplierReceiptId          String
+  supplierPurchaseOrderId    String
+  supplierPurchaseOrderItemId String
+  expectedQuantity           Int
+  receivedQuantity           Int
+  acceptedQuantity           Int
+  rejectedQuantity           Int
+  conditionNote              String?
+  createdAt                  DateTime               @default(now())
+  receipt                    SupplierReceipt        @relation(fields: [supplierReceiptId, organizationId, supplierPurchaseOrderId], references: [id, organizationId, supplierPurchaseOrderId], onDelete: Restrict, map: "SupplierReceiptItem_receipt_fkey")
+  purchaseOrderItem           SupplierPurchaseOrderItem @relation(fields: [supplierPurchaseOrderItemId, organizationId, supplierPurchaseOrderId], references: [id, organizationId, supplierPurchaseOrderId], onDelete: Restrict, map: "SupplierReceiptItem_purchaseOrderItem_fkey")
+  discrepancies               SupplierDiscrepancy[]
+
+  @@unique([supplierReceiptId, supplierPurchaseOrderItemId], map: "SupplierReceiptItem_receipt_item_key")
+  @@unique([id, organizationId, supplierReceiptId, supplierPurchaseOrderId], map: "SupplierReceiptItem_id_org_receipt_po_key")
+  @@index([organizationId, supplierPurchaseOrderItemId], map: "SupplierReceiptItem_org_poItem_idx")
+}
+
+model SupplierDiscrepancy {
+  id                       String                    @id @default(uuid())
+  organizationId           String
+  supplierReceiptId        String
+  supplierPurchaseOrderId  String
+  supplierReceiptItemId    String
+  kind                     SupplierDiscrepancyKind
+  quantity                 Int
+  description              String
+  status                   SupplierDiscrepancyStatus @default(OPEN)
+  resolutionNote           String?
+  resolvedAt               DateTime?
+  createdAt                DateTime                  @default(now())
+  updatedAt                DateTime                  @updatedAt
+  receiptItem              SupplierReceiptItem       @relation(fields: [supplierReceiptItemId, organizationId, supplierReceiptId, supplierPurchaseOrderId], references: [id, organizationId, supplierReceiptId, supplierPurchaseOrderId], onDelete: Restrict, map: "SupplierDiscrepancy_receiptItem_fkey")
+
+  @@unique([supplierReceiptItemId, kind], map: "SupplierDiscrepancy_receipt_item_kind_key")
+  @@index([organizationId, status, createdAt], map: "SupplierDiscrepancy_org_status_createdAt_idx")
+}
+
+model SupplierPurchaseOrderEvent {
+  id                      String                         @id @default(uuid())
+  organizationId          String
+  supplierPurchaseOrderId String
+  supplierReceiptId       String?
+  eventType               SupplierPurchaseOrderEventType
+  fromStatus              SupplierPurchaseOrderStatus?
+  toStatus                SupplierPurchaseOrderStatus?
+  actorReference          String?
+  reason                  String?
+  correlationId           String?
+  metadata                Json                           @default("{}") @db.JsonB
+  occurredAt              DateTime                       @default(dbgenerated("clock_timestamp()")) @db.Timestamp(6)
+  organization            Organization                   @relation(fields: [organizationId], references: [id], onDelete: Restrict, map: "SupplierPurchaseOrderEvent_organization_fkey")
+  purchaseOrder           SupplierPurchaseOrder          @relation(fields: [supplierPurchaseOrderId, organizationId], references: [id, organizationId], onDelete: Restrict, map: "SupplierPurchaseOrderEvent_purchaseOrder_fkey")
+  receipt                 SupplierReceipt?                @relation(fields: [supplierReceiptId, organizationId, supplierPurchaseOrderId], references: [id, organizationId, supplierPurchaseOrderId], onDelete: Restrict, map: "SupplierPurchaseOrderEvent_receipt_fkey")
+
+  @@index([organizationId, supplierPurchaseOrderId, occurredAt], map: "SupplierPurchaseOrderEvent_org_po_occurredAt_idx")
+  @@index([organizationId, supplierReceiptId], map: "SupplierPurchaseOrderEvent_org_receipt_idx")
 }
