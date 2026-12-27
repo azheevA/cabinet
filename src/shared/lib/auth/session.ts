@@ -239,8 +239,8 @@ export async function getAuthContextFromToken(rawToken: string | null): Promise<
   };
 }
 
-export async function requireAuthenticatedUser(): Promise<AuthContext> {
-  const context = await getCurrentAuthContext();
+export async function requireAuthenticatedUser(request?: Request): Promise<AuthContext> {
+  const context = await getCurrentAuthContext(request);
   if (!context) throw new AuthError("Требуется вход в систему", 401, "UNAUTHENTICATED");
   return context;
 }
@@ -252,8 +252,11 @@ export function requireActiveMembership(context: AuthContext): AuthMembership {
   return context.activeMembership;
 }
 
-export async function requireCapability(capability: Capability): Promise<AuthContext & { activeMembership: AuthMembership }> {
-  const context = await requireAuthenticatedUser();
+export async function requireCapability(
+  capability: Capability,
+  request?: Request,
+): Promise<AuthContext & { activeMembership: AuthMembership }> {
+  const context = await requireAuthenticatedUser(request);
   const membership = requireActiveMembership(context);
   requireCapabilityForRole(membership.role, capability);
   return { ...context, activeMembership: membership };

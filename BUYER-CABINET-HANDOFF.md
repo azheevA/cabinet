@@ -1,6 +1,6 @@
 # Buyer Cabinet — Handoff
 
-**Дата обновления:** 24 декабря 2026 г.
+**Дата обновления:** 28 декабря 2026 г.
 **Проект:** Buyer Cabinet — тестовое задание «Личный кабинет покупателя» с развитием в B2B Procurement Workspace
 **GitHub:** https://github.com/azheevA/cabinet
 **Production:** https://buyer-cabinet-prisma-online.vercel.app/
@@ -21,6 +21,10 @@
 Этап 2E-A завершён: 87 unit + 18 integration + 15 E2E = **120 тестов**. Подробности multi-session / fault-injection тестов — `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
 
 **Этап 2E-B завершён локально и опубликован в feature-ветке.** Добавлены `SupplierReceipt`, `SupplierReceiptItem`, `SupplierDiscrepancy`, `SupplierPurchaseOrderEvent`, append-only event triggers, tenant-safe связи, idempotent receipt create / post / void SQL functions, discrepancy lifecycle и вычисление fulfillment по posted receipts. После исправления test-fixture cleanup и последовательного запуска файлов Vitest пользователь подтвердил полный `bun run ci`: 97 unit + 27 integration + 15 E2E = **139/139 тестов**, Prisma generate, TypeScript, ESLint и Next.js production build — PASS. Коммит `0d0e46d` (`Add supplier receipts and purchase order events`) успешно отправлен в `cabinet/feat/procurement-persistence`.
+
+**Этап 2E-C завершён и опубликован.** Реализована собственная аутентификация и авторизация без стороннего auth framework. Полный локальный CI после membership-fix: 127 unit + 31 integration + 15 E2E = **173/173**; Prisma generate, TypeScript, ESLint и Next.js production build — PASS. Вручную проверены suspension и повторный вход: прежняя сессия отзывается, suspended-only user не получает новую сессию, `/api/auth/session` возвращает `authenticated: false`. Коммит `b588289` (`Add custom authentication and authorization`) опубликован в `cabinet/feat/procurement-persistence`. Миграция `20261224120000_add_custom_authentication` применена только к локальной PostgreSQL.
+
+**Этап 2E-D завершён локально; полный CI подтверждён.** Добавлены 23 procurement API route-файла с 33 обработчиками для suppliers, requests, offers/revisions, allocations, supplier purchase orders, receipts и discrepancies. Реализованы tenant isolation, capability checks, повторная проверка session/user/membership/role внутри write transactions, CSRF Origin validation, audit actor binding, demo write protection, защита от cross-tenant IDOR и безопасная обработка конфликтов. Последний полный локальный `bun run ci`: 140 unit + 37 integration + 15 E2E = **192/192**; Prisma generate, TypeScript, ESLint и Next.js production build — PASS. Prisma schema не менялась, новые миграции не требуются. Изменения 2E-D применены локально поверх `b588289`, но на момент этого handoff ещё не закоммичены и не запушены.
 
 Миграция 2E-B проверена только локально. Она **не применена к Neon Preview или Production**. Production по-прежнему содержит migrations 2A–2D; перед merge и отдельным релизом требуется безопасно подготовить Preview DB и отдельно согласовать Production migration.
 
@@ -122,7 +126,7 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - `src/entities/order/model/types.ts` — frontend-типы заказа; API сохраняет числовой `OrderItem.id` для UI и передаёт UUID БД отдельно как `databaseId`.
 - `src/entities/procurement/model/types.ts` — текущие frontend-типы закупочного демо.
 - `src/entities/procurement/model/demo-offers.ts` — генерация учебных предложений и training suppliers.
-- `src/entities/procurement/api/generate-supplier-purchase-orders.ts` — server-only helper атомарной генерации заказов поставщикам; публичный route пока отсутствует.
+- `src/entities/procurement/api/generate-supplier-purchase-orders.ts` — server-only helper атомарной генерации заказов поставщикам, вызываемый защищённым route `/api/procurement/purchase-orders/generate`.
 - `src/entities/procurement/model/export-draft.ts` — CSV export черновиков заказов поставщикам.
 - `src/widgets/procurement-workspace/ui/procurement-workspace.tsx` — UI закупочного пространства.
 - `src/shared/lib/db/prisma.ts` — singleton Prisma Client и выбор адаптера по hostname (`*.neon.tech` → Neon Adapter, иначе PostgreSQL Adapter).
@@ -139,6 +143,9 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - `src/shared/lib/auth/` и `src/features/auth/` — собственные auth/session/policy services и account/login UI (без auth framework).
 - `scripts/create-initial-owner.ts` — интерактивное создание первого OWNER только для явно подтверждённой БД.
 - `docs/CUSTOM-AUTHENTICATION.md` — описание модели, безопасности, ограничений и локальной проверки 2E-C.
+- `src/shared/lib/procurement/api.ts` — общие server-only security helpers для 2E-D: capability/session/membership revalidation, tenant-safe input parsing, audit и API error responses.
+- `app/api/procurement/` — tenant-scoped protected API routes для suppliers, requests, offers/revisions, allocations, supplier purchase orders, receipts и discrepancies.
+- `docs/PROCUREMENT-2E-D-API.md` — route matrix, capabilities, tenant isolation и security contract 2E-D.
 - `prisma/seed.ts` — загрузка учебной заявки №853933.
 - `prisma/seed-safety.ts` — защита seed от случайного запуска на Production/удалённой БД без подтверждения.
 - `public/materials/invoice-demo.pdf` — учебный PDF-счёт.
@@ -234,7 +241,7 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - повторный вызов генерации для уже завершённого цикла возвращает существующие заказы без создания новых;
 - миграция не импортирует демо-предложения и не создаёт заказы из `demo-offers.ts`.
 
-В составе этапа 2D добавлены Prisma-модели, SQL migrations, migration-contract tests, PostgreSQL integration tests и server-only helper без публичного API route; обе миграции применены к локальной БД. DB integration test подключается только к локальному `localhost/127.0.0.1:5734/buyer_cabinet`, создаёт fixture внутри транзакции и откатывает её; к Neon/Production он не подключается. GitHub Actions поднимает PostgreSQL 18 service и применяет миграции перед CI. Локальный интеграционный тест включается только при точном совпадении host, port и database; в остальных случаях он пропускается. Подготовленный пакет 2E-C обновляет helper: он получает tenant из проверенной server session и требует `manage_purchase_orders`; публичный route всё ещё отсутствует.
+В составе этапа 2D добавлены Prisma-модели, SQL migrations, migration-contract tests, PostgreSQL integration tests и server-only helper; обе миграции применены к локальной БД и Neon Production в составе ранних persistence-пакетов. Этап 2E-C добавил server-side auth context, а 2E-D добавляет защищённые procurement API routes. Local PostgreSQL route tests включаются только при точном совпадении host, port и database `localhost/127.0.0.1:5734/buyer_cabinet`; к Neon/Production они не подключаются.
 
 ### Supplier Receipts и Purchase Order Events — пакет 2E-B
 
@@ -245,13 +252,13 @@ Production-домен в `app/layout.tsx`, `app/robots.ts` и `app/sitemap.ts` �
 - контроль ожидаемого, полученного, принятого и отклонённого количества;
 - `SupplierDiscrepancy` для фиксации и разрешения расхождений;
 - `SupplierPurchaseOrderEvent` как append-only журнал жизненного цикла заказа поставщику;
-- вычисление fulfillment по совокупным posted receipts; UI и публичных receipt API пока нет.
+- вычисление fulfillment по совокупным posted receipts; protected receipt API routes реализованы и проверены в этапе 2E-D, UI ещё не подключён.
 
 PostgreSQL integration tests для receipts и PO generation проходят локально. В `vitest.config.ts` отключён параллельный запуск test files, чтобы исключить deadlock в общей cleanup-инфраструктуре; concurrency-сценарии внутри PO generation suite по-прежнему проверяют независимые PostgreSQL sessions. Для очистки изолированных тестовых fixtures append-only trigger временно отключается только внутри локальной test cleanup transaction; runtime-ограничение неизменяемости событий сохраняется.
 
 ### Что ещё не подключено к пользовательскому потоку
 
-Предложения/редакции/распределения и receipts пока не управляются из Procurement Workspace через защищённые persistent API; UI по-прежнему использует React state и training fixtures. Публичные write API, проверенная аутентификация/авторизация (пакет 2E-C подготовлен, ожидает локальной проверки), роли / capabilities и подключение интерфейса к persistent-моделям остаются следующими этапами.
+Защищённые persistent API для suppliers, закупочных циклов, offers/revisions, allocations, supplier purchase orders, receipts и discrepancies реализованы и прошли полный локальный CI в этапе 2E-D. Procurement Workspace пока использует React state и training fixtures; подключение UI к persistent API остаётся отдельным этапом 2F.
 
 ### Prisma 7 configuration
 
@@ -292,24 +299,26 @@ bun run ci
 
 ## 6. Тесты и CI
 
-Последний подтверждённый пользователем полный локальный `bun run ci` — после этапа 2E-B, 24 декабря 2026 г.:
+Последний подтверждённый пользователем полный локальный `bun run ci` — после реализации и финального security review этапа 2E-D, 28 декабря 2026 г. Результат 2E-B (139/139) сохранён в истории этапа; актуальный CI baseline — 192/192:
 
-| Проверка | Результат |
-|---|---:|
-| Unit | 97 passed |
-| Integration | 27 passed |
-| Playwright E2E | 15 passed |
-| Всего автоматизированных тестов | **139 passed** |
-| Prisma generate | PASS |
-| TypeScript (`tsc --noEmit`) | PASS |
-| ESLint (`--max-warnings=0`) | PASS |
-| Next.js production build | PASS |
+| Проверка                        |      Результат |
+| ------------------------------- | -------------: |
+| Unit                            |     140 passed |
+| Integration                     |      37 passed |
+| Playwright E2E                  |      15 passed |
+| Всего автоматизированных тестов | **192 passed** |
+| Prisma generate                 |           PASS |
+| TypeScript (`tsc --noEmit`)     |           PASS |
+| ESLint (`--max-warnings=0`)     |           PASS |
+| Next.js production build        |           PASS |
+
+Проверка включала новые procurement API unit tests и PostgreSQL integration tests. Integration suite использовала только локальную PostgreSQL `localhost:5734`; Neon / Preview / Production не использовались. Этап 2E-D не меняет Prisma schema и не добавляет migrations.
 
 Миграции 2A–2D применены к локальной PostgreSQL `localhost:5734` и к Neon Production Primary (`main`). Локальная 2E-B migration и integration suites проверены пользователем; 2E-B не применялась к Neon / Production. Production migration history остаётся на baseline 2A–2D: 6 migration rows (initial + пять persistence migrations); данные заявки №853933 и 10 позиций подтверждены.
 
 Интеграционный тест `GET /api/health > returns 503 when PostgreSQL cannot be reached` намеренно пишет `Database readiness check failed Error` в stderr. Это ожидаемый вывод теста, сам тест проходит успешно.
 
-Маршруты production build в последнем выводе включали `/`, `/_not-found`, `/api/health`, `/api/orders/[number]`, `/apple-icon.png`, `/icon.svg`, `/robots.txt`, `/sitemap.xml`.
+Последний локальный Next.js production build после 2E-D включал auth routes (`/login`, `/account`, invitation/password-reset pages и `/api/auth/*`) и защищённые procurement API routes (`/api/procurement/*`: suppliers, requests, offers/revisions, allocations, purchase orders, receipts и discrepancies), а также `/`, `/api/health`, `/api/orders/[number]` и статические metadata/assets routes. Точный route inventory поддерживается в `docs/PROCUREMENT-2E-D-API.md`; build завершился успешно.
 
 Recovery 2D включал исправление Prisma compound unique, переименование конфликтовавшего deferred constraint trigger, синхронизацию имени индекса и отдельную forward migration для устранения неоднозначности PL/pgSQL output-поля `supplierId`. Финальное подтверждение 2D: deploy обеих migrations успешен, PO generation integration tests 4/4, полный CI 112/112 до добавления 2E-A. После 2E-A пользователь подтвердил полный CI 120/120. Детали сохранены в `docs/RECOVERY-2D-MIGRATION.md`.
 
@@ -323,7 +332,8 @@ Recovery 2D включал исправление Prisma compound unique, пер
 - Текущая рабочая ветка: **`feat/procurement-persistence`**.
 - Ветка создана от актуальной локальной `main` после `git fetch cabinet` и `git pull --ff-only cabinet main`.
 - При создании `feat/procurement-persistence` `git status -sb` показал чистую рабочую директорию.
-- Последний подтверждённый functional commit на remote feature branch: `0d0e46d Add supplier receipts and purchase order events`; он был запушен в `cabinet/feat/procurement-persistence`. Handoff commit `5b47aa3` подтверждён локально, но его push не подтверждён. Предыдущий commit `7ae0fd1` был включён в `main` через PR #6 (merge `eee9992`).
+- Последний подтверждённый опубликованный feature commit: `b588289 Add custom authentication and authorization`; он отправлен в `cabinet/feat/procurement-persistence`. Коммит `5b47aa3` (handoff update) находится в опубликованной истории feature branch перед `b588289`; `0d0e46d` содержит этап 2E-B. Предыдущий commit `7ae0fd1` был включён в `main` через PR #6 (merge `eee9992`).
+- Последняя подтверждённая синхронизация local/remote до начала 2E-D: HEAD `b588289`, рабочая директория чистая. После применения 2E-D локально появились незакоммиченные изменения; на момент этого handoff они ещё не включены в remote.
 - Файл `cabinet.zip` был вынесен из корня проекта в родительский каталог (`..\cabinet.zip`); не добавлять архив в Git.
 
 Полезные недавние коммиты:
@@ -362,7 +372,7 @@ Vercel CLI local link создан; `.vercel/` и `.env.local` должны бы
 1. Создать изолированную Neon Preview branch от актуальной Production baseline `main` / Primary; не использовать Production branch как цель тестового деплоя.
 2. Настроить Preview `DATABASE_URL` (pooled) и `DATABASE_URL_UNPOOLED` (direct) на одну и ту же новую Preview branch; Production variables не менять.
 3. Проверить соответствие endpoint/branch для обеих переменных без раскрытия credentials и убедиться, что ни одна Preview variable не указывает на Production.
-4. Сверить `_prisma_migrations` и фактическую схему Preview с кодом feature branch; после прохождения локальных проверок применить все необходимые pending migrations только к изолированной Preview DB, включая `20261223120000_add_supplier_receipts_and_po_events` и `20261224120000_add_custom_authentication`, если пакет 2E-C к тому времени принят в feature branch.
+4. Сверить `_prisma_migrations` и фактическую схему Preview с кодом feature branch; после прохождения локальных проверок применить все необходимые pending migrations только к изолированной Preview DB, включая `20261223120000_add_supplier_receipts_and_po_events` и `20261224120000_add_custom_authentication`; этап 2E-D не добавляет schema migrations.
 5. Сделать новый Preview deployment и smoke-test `/api/health` и `/api/orders/853933`; проверить отсутствие P2022.
 6. Production migration/deployment планировать отдельно после review, backup/rehearsal и явного согласования.
 
@@ -442,20 +452,50 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 Реализована собственная password authentication и tenant-aware authorization без Better Auth, Auth.js или другой auth framework. Добавлены Prisma-модели `User`, `OrganizationMembership`, `AuthSession`, `OrganizationInvitation`, `PasswordResetToken`, `AuthLoginThrottle`, `SecurityAuditEvent`; собственные scrypt password hashes, opaque DB-backed sessions, invite-only onboarding, роли/capabilities, CSRF/Origin checks, DB-backed login throttling, security audit, account UI и initial-owner CLI. Миграция `20261224120000_add_custom_authentication` применена только к локальной PostgreSQL. Первый локальный OWNER создан успешно. Существующее чтение `/api/orders/[number]` ограничено активной организацией; публичным остаётся только read-only demo order №853933.
 
-**Подтверждённая проверка до текущего membership-fix:** полный локальный `bun run ci` прошёл: 116 unit + 31 integration + 15 E2E = **162/162**; Prisma generate, typecheck, lint и Next.js build — PASS. При ручной проверке приостановки участника подтверждено, что его прежняя сессия отзывается. Повторный login затем выявил дефект: API выдавало новую сессию пользователю с `memberships: []`. Подготовлен дополнительный fix: login отклоняет учётные записи без активного членства; перед созданием сессии memberships перепроверяются под блокировками строк Organization; ранее выданные сессии без активных memberships отзываются и больше не дают `authenticated: true`. Добавлены регрессионные unit tests. **Этот дополнительный fix ещё должен пройти пользовательский `bun run ci`; 162/162 относится к состоянию до него.**
+Пользователь подтвердил полный локальный `bun run ci` после membership-fix: 127 unit + 31 integration + 15 E2E = **173/173**; Prisma generate, TypeScript, ESLint и Next.js production build — PASS. Ручной тест также подтвердил: suspension отзывает прежнюю сессию; повторный вход suspended-only user отклоняется с общим сообщением invalid credentials; `/api/auth/session` возвращает `authenticated: false`. Коммит `b588289` (`Add custom authentication and authorization`) опубликован в `cabinet/feat/procurement-persistence`; рабочая ветка была подтверждена чистой и синхронизированной.
 
 Ограничения первой версии: нет email verification, SMTP/email sender, self-service email recovery, MFA или OAuth/SSO. Приглашения и reset links передаются вручную по защищённому каналу; регистрация только по приглашению. Подробности и порядок проверки — `docs/CUSTOM-AUTHENTICATION.md`.
 
-- Публичные procurement write API отсутствуют; persistent procurement helpers нельзя экспонировать пользователю до готовой server-side authz boundary и отдельного этапа 2E-D.
-- `Organization.isDemo` — только флаг; текущие SQL-функции/триггеры не являются полноценной политикой запрета коммерческих операций для demo tenant.
-- `SupplierPurchaseOrder` и `SupplierPurchaseOrderItem` созданы миграцией 2D; генерация реализована как server-only helper над SQL-функцией. Публичного procurement route пока нет.
-- Реальные Supplier / SupplierOffer / OfferRevision / ProcurementAllocation не загружаются из текущих training fixtures; демонстрационные offers, allocations, alternative requests и purchase-order drafts по-прежнему существуют только в React state.
-- Receipts и PO events имеют persistent schema / SQL lifecycle, но пока не подключены к пользовательскому UI через защищённые API.
-- UI и серверные операции ещё не подключены к новым коммерческим DB-моделям.
-- Пакет 2C применён пользователем и прошёл полный CI (96/96); commit `90015fa`.
-- Пакет 2D применён к локальной PostgreSQL, обе миграции завершены, CI 112/112 на этой точке; commit `a208dbb`. После 2E-A CI стал 120/120; после 2E-B — 139/139, commit `0d0e46d`. История recovery 2D описана в `docs/RECOVERY-2D-MIGRATION.md`.
-- Новые migrations сначала проверять локально. 2E-B и последующие migrations не запускать на Neon / Production без review, отдельной rehearsal и явного согласования. Production сейчас подтверждён только до 2D; не повторять уже применённые миграции 2A–2D.
-- При расхождении документации источником истины считать текущую Prisma schema, SQL migration и фактический вывод тестов.
+### Этап 2E-D — protected procurement API (завершён локально; CI подтверждён)
+
+Добавлены защищённые Node.js API routes для suppliers, procurement requests, offers/revisions, allocations, supplier purchase orders/status/events, receipts/items/post/void и discrepancies.
+
+Реализовано:
+
+- обязательная server-side authentication и capability authorization;
+- tenant isolation на основании active membership из проверенной серверной сессии;
+- запрет подмены organizationId, userId и actor через request body;
+- повторная проверка session, user, membership и role внутри write transactions;
+- синхронизация мутаций с suspension, role changes, logout и organization switch;
+- защита demo organization от коммерческих записей;
+- CSRF Origin validation;
+- audit actor binding к authenticated user;
+- обработка IDOR и database conflicts без раскрытия внутренних ошибок;
+- блокировки конкурентных операций.
+
+Добавлены unit и PostgreSQL integration tests для capability matrix, tenant isolation, cross-tenant IDOR, BUYER write denial, revoked sessions и unauthenticated access.
+
+Пользователь подтвердил полный локальный `bun run ci` после всех изменений, включая проверку соответствия activeOrganizationId и activeMembership.organizationId:
+
+- Prisma generate — PASS;
+- TypeScript — PASS;
+- ESLint — PASS;
+- Unit — 140/140;
+- Integration — 37/37;
+- E2E — 15/15;
+- Next.js production build — PASS.
+
+Итого: **192/192 теста**.
+
+Prisma schema не менялась, новые migrations отсутствуют, `db:deploy` не требуется. Neon, Preview и Production не затрагивались.
+
+Изменения 2E-D применены локально поверх commit b588289. Коммит и push этапа ещё не выполнены.
+
+Procurement Workspace пока использует React state и training fixtures. Подключение UI к persistent protected API — следующий этап 2F.
+
+### Что ещё не подключено к пользовательскому потоку
+
+Procurement Workspace по-прежнему использует React state и training fixtures; подключение UI к реализованным и проверенным protected persistent API — отдельный этап 2F. Публичный demo order №853933 остаётся read-only; training fixtures нельзя автоматически импортировать в коммерческие таблицы.
 
 ### Правила для следующих этапов
 
@@ -486,7 +526,7 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 ### Текущая ветка
 
-`feat/procurement-persistence`. Последний подтверждённый functional commit — `0d0e46d` (`Add supplier receipts and purchase order events`) опубликован в `cabinet/feat/procurement-persistence`. Handoff update был отдельно зафиксирован локальным коммитом `5b47aa3`; факт его push в remote не подтверждён в этой сессии. Source ZIP, на котором подготовлен текущий пакет, включает handoff commit `5b47aa3`. Перед применением patch проверить `git status -sb`, `git log -3 --oneline` и upstream; не перезаписывать рабочие изменения.
+`feat/procurement-persistence`. Последний подтверждённый опубликованный commit — `b588289` (`Add custom authentication and authorization`) в `cabinet/feat/procurement-persistence`; перед началом 2E-D локальный и удалённый HEAD совпадали на `b588289`. Изменения 2E-D применены поверх этого commit и прошли полный локальный CI 192/192. На момент обновления handoff они ещё не закоммичены и не отправлены в remote. Перед commit проверить `git status -sb`, staged diff и upstream; не перезаписывать рабочие изменения.
 
 ### Статус persistence
 
@@ -500,9 +540,9 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 
 1. 2E-A: завершён и подтверждён пользователем полным локальным CI 120/120. Восемь multi-session / fault-injection tests описаны в `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
 2. 2E-B: завершён локально и опубликован в `cabinet/feat/procurement-persistence`; полный локальный CI 139/139, commit `0d0e46d`. Миграция receipts/events не применялась к Neon / Production.
-3. **2E-C — собственная аутентификация и авторизация (реализована локально; membership-fix ожидает полного CI):** migration применена только к `localhost:5734`, Prisma Client сгенерирован, локальный OWNER создан, базовый полный CI прошёл 162/162. После ручной проверки suspension выявлен и исправляется дефект повторного входа пользователя без активного членства. Применить дополнительный patch, выполнить полный `bun run ci` (включая новые регрессионные тесты) и повторить сценарий: suspended-only user получает 401 при login, cookie/session не создаются; `/api/auth/session` отвечает `authenticated: false`; защищённый `/api/auth/memberships` отвечает 401. Не менять Neon / Preview / Production. Ограничения первой версии (нет email verification, email delivery, MFA, OAuth/SSO и self-service email recovery) описаны в `docs/CUSTOM-AUTHENTICATION.md`. Публичное demo остаётся только read-only для заявки №853933.
-4. 2E-D — защищённые CRUD/read APIs для suppliers/offers/revisions/allocations/orders/receipts/discrepancies/events с обязательными tenant membership и capability checks на каждом запросе. `server-only`, скрытие кнопок в UI и opaque `actorReference` сами по себе не являются authorization boundary.
-5. 2F — подключить Procurement Workspace к persistent API вместо React demo state только после завершения 2E-C/2E-D, audit и concurrency tests; training fixtures не импортировать в коммерческие таблицы.
+3. **2E-C — собственная аутентификация и авторизация: завершён, commit `b588289`, pushed.** Полный локальный CI пользователя: 127 unit + 31 integration + 15 E2E = 173/173. Suspension/re-login manually verified. Migration применена только к `localhost:5734`; Neon / Preview / Production не менялись. Ограничения первой версии описаны в `docs/CUSTOM-AUTHENTICATION.md`.
+4. **2E-D — protected procurement APIs: завершён локально, полный CI подтверждён.** Tenant scope из active server session, role/capability checks, session/membership revalidation внутри write transactions, CSRF Origin, audit actor binding, IDOR protection, protected API routes и локальные PostgreSQL integration tests. Полный CI: 140 unit + 37 integration + 15 E2E = **192/192**; Prisma generate, TypeScript, ESLint и Next.js production build — PASS. Prisma schema не менялась, миграции не нужны. Изменения ожидают отдельного commit и push в feature branch.
+5. **2F — следующий этап:** подключить Procurement Workspace к persistent API вместо React demo state после публикации 2E-D и отдельного security review пользовательских flows; training fixtures не импортировать в коммерческие таблицы.
 6. **Перед merge в `main`:** выполнить отложенную Preview DB alignment задачу из раздела 8 (отдельная Neon Preview branch, обе Preview connection variables на один branch, проверка migration history, apply pending migrations только в Preview, redeploy и smoke tests). До этого Preview env и удалённые БД не менять.
 7. Перед Production release: отдельная migration rehearsal / backup review, permissions review и явное согласование. Не применять 2E-B и последующие migrations к Production автоматически.
 
@@ -518,21 +558,20 @@ curl.exe -sS -o NUL -w "OG HTTP: %{http_code} | %{content_type} | %{size_downloa
 - Пакет 2B применён пользователем: `ProcurementRequest`, `ProcurementRequestItem`, guarded demo backfill и idempotent demo seed; полный CI — 90/90 тестов.
 - Пакет 2C применён пользователем: `SupplierOffer`, `OfferRevision`, `ProcurementAllocation`, immutable revisions и DB-level allocation guards; commit `90015fa`, полный CI — 96/96.
 - Пакет 2D успешно применён к локальной БД; PostgreSQL generation integration tests прошли 4/4, CI на точке 2D — 112/112; commit `a208dbb`. Затем 2E-A добавил 8 multi-session tests; пользовательский полный CI — 120/120; commit `7ae0fd1`.
-- Procurement Workspace всё ещё является demo UI: коммерческие DB-модели не подключены к защищённому persistent API. После финального CI и проверки membership-fix этап 2E-D должен реализовать protected APIs перед подключением UI.
+- Procurement Workspace всё ещё является demo UI: protected persistent API реализованы в 2E-D и прошли полный CI 192/192, но UI к ним пока не подключён. Следующий этап — 2F.
 - Этап 2E-B завершён и прошёл полный локальный CI 139/139; commit `0d0e46d` находится на удалённой feature-ветке. Его migration не применялась к Neon / Production.
 - Vercel Preview 24 декабря 2026 г. возвращал Prisma P2022 (`ColumnNotFound`) на `/api/orders/853933`, модель `Order`. Причина требует проверки Preview DB; исправление намеренно отложено до подготовки merge в `main`.
 
-
 ## 15. Последнее состояние handoff
 
-- Последний подтверждённый functional feature commit: `0d0e46d` (`Add supplier receipts and purchase order events`) на `feat/procurement-persistence`; он успешно запушен в `cabinet/feat/procurement-persistence`. Handoff commit `5b47aa3` подтверждён локально, но его push в remote не подтверждён.
-- Последний известный Production `main` merge commit: `eee9992` (PR #6, включает предыдущие этапы до 2E-B). Этап 2E-B ещё не в `main` и не в Production.
+- Последний подтверждённый опубликованный feature commit — `b588289` (`Add custom authentication and authorization`) на `feat/procurement-persistence`; push в `cabinet/feat/procurement-persistence` подтверждён. До применения 2E-D пользователь подтвердил чистую рабочую директорию и синхронизированные local/remote HEAD. Изменения 2E-D поверх `b588289` применены локально и прошли полный CI, но ещё не закоммичены и не отправлены в remote.
+- Последний известный Production `main` merge commit: `eee9992` (PR #6, включает предыдущие этапы до 2E-A; этапы 2E-B и далее развивались в feature branch). Feature commits 2E-B/2E-C не слиты в `main` и не развернуты в Production; 2E-D пока не закоммичен.
 - Этапы 1 и 2A–2D применены локально. Persistence migrations 2A–2D также применены к Neon Production Primary `main`; шесть migration rows успешны, заявка №853933 и 10 позиций сохранены. Пользователь подтвердил восстановление Vercel Production.
 - 2E-A подтверждён полным CI 120/120. См. `docs/PROCUREMENT-2E-A-CONCURRENCY.md`.
-- 2E-B завершён локально: migration / Prisma schema / receipt lifecycle / append-only events; полный `bun run ci` — 97 unit + 27 integration + 15 E2E = 139/139; typecheck, lint, Prisma generate и Next.js build — PASS. Новая migration проверена локально и не применялась к Neon.
-- 2E-C: `20261224120000_add_custom_authentication` применена локально; собственные auth/session/policy services, initial-owner CLI, UI и tests работают локально. Пользователь подтвердил Prisma generate, локальный migration deploy, initial-owner bootstrap и базовый полный CI 162/162.
-- В ручном тесте suspension обнаружено, что повторный login пользователя с нулём активных memberships ошибочно создавал аутентифицированную сессию. Дополнительный membership-fix подготовлен отдельным patch; он добавляет проверку членства при login и в session resolution, отзывает legacy сессии без активных memberships и добавляет регрессионные unit tests. **Полный CI после этого fix ещё не подтверждён.** Применять migration повторно не нужно.
+- 2E-B завершён локально: migration / Prisma schema / receipt lifecycle / append-only events; полный `bun run ci` — 97 unit + 27 integration + 15 E2E = 139/139; commit `0d0e46d` в feature history. Новая migration проверена локально и не применялась к Neon.
+- 2E-C завершён и опубликован: custom auth/session/policy services, initial-owner CLI, UI и tests; локальная migration уже применена. Пользователь подтвердил полный `bun run ci`: 127 unit + 31 integration + 15 E2E = 173/173; manual suspension/re-login check passed. Commit `b588289`.
+- 2E-D protected procurement API реализован поверх `b588289`: 23 route-файла, 33 handlers, server-side session/capability enforcement, tenant-scoped reads/writes, transaction-time session/user/membership/role revalidation and locks, activeOrganizationId consistency check, audit actor binding, CSRF Origin validation, demo write protection, cross-tenant IDOR handling, explicit state-transition/conflict responses, route matrix, unit and local PostgreSQL integration tests. Пользователь подтвердил полный локальный CI: 140 unit + 37 integration + 15 E2E = **192/192**, плюс Prisma generate, TypeScript, ESLint и Next.js build — PASS. **Этап завершён локально; отдельный commit и push ещё pending.** No schema migration; `db:deploy` не нужен.
 - В 2E-C нет Better Auth/Auth.js; используются собственные scrypt password hashes, DB-backed opaque sessions, invitations, memberships, roles/capabilities, CSRF, login throttling и audit. Ограничения первой версии: нет email verification/delivery, self-service email recovery, MFA, OAuth/SSO.
-- Затем 2E-D protected APIs и 2F подключение UI к persistent API.
+- Следующий этап после принятия 2E-D — 2F: подключить Procurement Workspace к persistent protected APIs и удалить коммерческие mock/demo mutations из UI только после отдельного audit.
 - **Preview DB alignment отложен до подготовки merge в `main`.** Preview deployment возвращал P2022 (`ColumnNotFound`) на `Order` / `/api/orders/853933`; до merge нужно создать изолированную Neon Preview branch, настроить обе Preview DB variables на один Preview endpoint, сверить migration history, применить pending migrations только туда, redeploy и выполнить smoke tests. До этого не менять Preview / Production env и не запускать удалённые migrations.
-- Не повторять migrations 2A–2D на Production. Migration 2E-B и последующие не применять к Production без отдельного review, rehearsal / backup review и явного согласования.
+- Не повторять migrations 2A–2D на Production. Migration 2E-B, 2E-C и последующие не применять к Production без отдельного review, rehearsal / backup review и явного согласования.
