@@ -70,7 +70,7 @@ describe("getOrderByNumber database mode", () => {
     const result = await getOrderByNumber(demoOrder.number);
 
     expect(findUnique).toHaveBeenCalledWith({
-      where: { number: demoOrder.number },
+      where: { number: demoOrder.number, organization: { isDemo: true } },
       include: {
         payer: true,
         invoice: true,
@@ -88,6 +88,22 @@ describe("getOrderByNumber database mode", () => {
     expect(result?.items[0]).toMatchObject({
       id: 1,
       databaseId: "00000000-0000-4000-8000-000000000001",
+    });
+  });
+
+  it("scopes authenticated order reads to the active organization", async () => {
+    findUnique.mockResolvedValue(makeDatabaseRecord());
+    const organizationId = "10000000-0000-4000-8000-000000000001";
+
+    await getOrderByNumber(demoOrder.number, { organizationId });
+
+    expect(findUnique).toHaveBeenCalledWith({
+      where: { number: demoOrder.number, organizationId },
+      include: {
+        payer: true,
+        invoice: true,
+        items: { orderBy: { position: "asc" } },
+      },
     });
   });
 

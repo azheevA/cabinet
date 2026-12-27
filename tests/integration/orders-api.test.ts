@@ -33,6 +33,15 @@ describe("GET /api/orders/:number (Next.js Route Handler)", () => {
     expect(body.totalKopecks).toBe(13_178_600);
   });
 
+  it("does not expose non-demo order numbers without an authenticated session", async () => {
+    const response = await GET(
+      new Request("http://localhost/api/orders/853934"),
+      { params: Promise.resolve({ number: "853934" }) }
+    );
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toEqual({ message: "Заявка не найдена" });
+  });
+
   it("returns 404 for an unknown order number", async () => {
     const response = await GET(
       new Request("http://localhost/api/orders/missing"),

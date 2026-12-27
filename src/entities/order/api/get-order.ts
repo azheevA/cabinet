@@ -5,9 +5,16 @@ import { assertOrderConsistency, type Order, type PaymentStatus } from "../model
  * Loads an order from PostgreSQL when DATABASE_URL is configured.
  * The static training fixture keeps the public demo available without a database.
  */
-export async function getOrderByNumber(number: string): Promise<Order | null> {
+export interface GetOrderOptions {
+  organizationId?: string;
+}
+
+export async function getOrderByNumber(
+  number: string,
+  options: GetOrderOptions = {},
+): Promise<Order | null> {
   if (!process.env.DATABASE_URL || process.env.USE_DEMO_DATA === "true") {
-    if (number !== demoOrderData.number) return null;
+    if (options.organizationId || number !== demoOrderData.number) return null;
 
     const demoOrder = demoOrderData as Order;
     assertOrderConsistency(demoOrder);
@@ -16,7 +23,12 @@ export async function getOrderByNumber(number: string): Promise<Order | null> {
 
   const { prisma } = await import("@/shared/lib/db/prisma");
   const record = await prisma.order.findUnique({
-    where: { number },
+    where: {
+      number,
+      ...(options.organizationId
+        ? { organizationId: options.organizationId }
+        : { organization: { isDemo: true } }),
+    },
     include: {
       payer: true,
       invoice: true,

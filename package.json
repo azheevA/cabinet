@@ -19,7 +19,8 @@
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
     "ci": "bun run db:generate && bun run typecheck && bun run lint && bun run test:unit && bun run test:integration && bun run test:e2e && bun run build:next",
-    "build:next": "next build"
+    "build:next": "next build",
+    "auth:bootstrap": "bun scripts/create-initial-owner.ts"
   },
   "dependencies": {
     "@prisma/adapter-neon": "7.10.1",

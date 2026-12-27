@@ -11,6 +11,7 @@ const socialImage = "/og/buyer-cabinet.png";
 
 export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
+  referrer: "no-referrer",
   title: {
     default: pageTitle,
     template: "%s | Кабинет покупателя",

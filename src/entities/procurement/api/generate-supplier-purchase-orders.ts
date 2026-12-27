@@ -1,5 +1,6 @@
 import "server-only";
 import { prisma } from "@/shared/lib/db/prisma";
+import { requireCapability } from "@/shared/lib/auth/session";
 
 export interface GeneratedSupplierPurchaseOrder {
   purchaseOrderId: string;
@@ -14,20 +15,18 @@ export interface GeneratedSupplierPurchaseOrder {
  * allocated procurement cycle. The PostgreSQL function owns locking,
  * idempotency and immutable line snapshots.
  *
- * This function is intentionally server-only and is not exposed as a route.
- * A future caller must authenticate the user and authorize organizationId
- * before invoking it.
+ * This function is server-only and is not exposed as a route. It derives the
+ * tenant from the verified session and requires manage_purchase_orders.
  */
 export async function generateSupplierPurchaseOrders(input: {
-  organizationId: string;
   procurementRequestId: string;
 }): Promise<GeneratedSupplierPurchaseOrder[]> {
-  const organizationId = input.organizationId.trim();
   const procurementRequestId = input.procurementRequestId.trim();
+  if (!procurementRequestId) throw new TypeError("procurementRequestId is required");
 
-  if (!organizationId || !procurementRequestId) {
-    throw new TypeError("organizationId and procurementRequestId are required");
-  }
+  // Tenant context is derived from the verified server session, never from a caller-supplied organizationId.
+  const context = await requireCapability("manage_purchase_orders");
+  const organizationId = context.activeMembership.organizationId;
 
   return prisma.$queryRaw<GeneratedSupplierPurchaseOrder[]>`
     SELECT

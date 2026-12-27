@@ -3,7 +3,11 @@ import { defineConfig } from "vitest/config";
 
 export default defineConfig({
   resolve: {
-    alias: { "@": fileURLToPath(new URL("./src", import.meta.url)) }
+    alias: {
+      "@": fileURLToPath(new URL("./src", import.meta.url)),
+      // Next handles this marker internally; Vitest needs a harmless server-side stub.
+      "server-only": fileURLToPath(new URL("./tests/mocks/server-only.ts", import.meta.url)),
+    },
   },
   test: {
     environment: "node",

@@ -70,6 +70,24 @@ enum SupplierDiscrepancyStatus {
   WAIVED
 }
 
+enum UserStatus {
+  ACTIVE
+  DISABLED
+}
+
+enum MembershipStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+enum OrganizationRole {
+  OWNER
+  ADMIN
+  PROCUREMENT_MANAGER
+  BUYER
+  VIEWER
+}
+
 enum SupplierPurchaseOrderEventType {
   CREATED
   ISSUED
@@ -96,6 +114,120 @@ model Organization {
   supplierPurchaseOrders SupplierPurchaseOrder[]
   supplierReceipts SupplierReceipt[]
   supplierPurchaseOrderEvents SupplierPurchaseOrderEvent[]
+  memberships OrganizationMembership[]
+  invitations OrganizationInvitation[]
+  activeSessions AuthSession[]
+  securityAuditEvents SecurityAuditEvent[]
+}
+
+model User {
+  id                    String                    @id @default(uuid())
+  email                 String                    @unique
+  name                  String
+  passwordHash          String
+  status                UserStatus                @default(ACTIVE)
+  createdAt             DateTime                  @default(now())
+  updatedAt             DateTime                  @updatedAt
+  memberships           OrganizationMembership[]
+  sessions              AuthSession[]
+  invitationsSent       OrganizationInvitation[] @relation("OrganizationInvitationInviter")
+  invitationsAccepted   OrganizationInvitation[] @relation("OrganizationInvitationAccepted")
+  passwordResetTokens   PasswordResetToken[]      @relation("PasswordResetTarget")
+  passwordResetsIssued  PasswordResetToken[]      @relation("PasswordResetIssuer")
+  securityAuditEvents   SecurityAuditEvent[]      @relation("SecurityAuditActor")
+
+  @@index([status, createdAt])
+}
+
+model OrganizationMembership {
+  id             String           @id @default(uuid())
+  organizationId String
+  userId         String
+  role           OrganizationRole @default(VIEWER)
+  status         MembershipStatus @default(ACTIVE)
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  organization   Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  user           User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([organizationId, userId])
+  @@index([userId, status])
+  @@index([organizationId, status, role])
+}
+
+model AuthSession {
+  id                    String        @id @default(uuid())
+  tokenHash             String        @unique
+  userId                String
+  activeOrganizationId  String?
+  expiresAt             DateTime
+  revokedAt             DateTime?
+  lastSeenAt            DateTime      @default(now())
+  createdAt             DateTime      @default(now())
+  user                  User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  activeOrganization    Organization? @relation(fields: [activeOrganizationId], references: [id], onDelete: SetNull)
+
+  @@index([userId, revokedAt, expiresAt])
+  @@index([activeOrganizationId, expiresAt])
+}
+
+model OrganizationInvitation {
+  id                 String           @id @default(uuid())
+  organizationId     String
+  email              String
+  role               OrganizationRole
+  tokenHash          String           @unique
+  expiresAt          DateTime
+  acceptedAt         DateTime?
+  revokedAt          DateTime?
+  invitedByUserId    String
+  acceptedByUserId   String?
+  createdAt          DateTime         @default(now())
+  organization       Organization     @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  invitedByUser      User             @relation("OrganizationInvitationInviter", fields: [invitedByUserId], references: [id], onDelete: Restrict)
+  acceptedByUser     User?            @relation("OrganizationInvitationAccepted", fields: [acceptedByUserId], references: [id], onDelete: SetNull)
+
+  @@index([organizationId, email, expiresAt])
+  @@index([organizationId, acceptedAt, revokedAt])
+}
+
+model PasswordResetToken {
+  id                String    @id @default(uuid())
+  userId            String
+  tokenHash         String    @unique
+  expiresAt         DateTime
+  consumedAt        DateTime?
+  createdByUserId   String?
+  createdAt         DateTime  @default(now())
+  user              User      @relation("PasswordResetTarget", fields: [userId], references: [id], onDelete: Cascade)
+  createdByUser     User?     @relation("PasswordResetIssuer", fields: [createdByUserId], references: [id], onDelete: SetNull)
+
+  @@index([userId, expiresAt, consumedAt])
+}
+
+model AuthLoginThrottle {
+  keyHash          String   @id
+  failures         Int      @default(0)
+  windowStartedAt  DateTime @default(now())
+  blockedUntil     DateTime?
+  updatedAt        DateTime @updatedAt
+
+  @@index([updatedAt])
+}
+
+model SecurityAuditEvent {
+  id             String        @id @default(uuid())
+  organizationId String?
+  actorUserId    String?
+  eventType      String
+  metadata       Json          @default("{}") @db.JsonB
+  createdAt      DateTime      @default(now())
+  organization   Organization? @relation(fields: [organizationId], references: [id], onDelete: Restrict)
+  actorUser      User?         @relation("SecurityAuditActor", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([organizationId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([eventType, createdAt])
 }
 
 model Supplier {
