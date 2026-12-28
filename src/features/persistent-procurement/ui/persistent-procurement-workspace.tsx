@@ -6,6 +6,7 @@ import Link from "next/link";
 import type { Capability } from "@/shared/lib/auth/policy";
 import { formatKopecks, parseOptionalInteger, parseRublesToKopecks, procurementApi } from "../api/client";
 import { PurchaseOrderReceipts } from "./purchase-order-receipts";
+import { OrderImportPanel } from "./order-import-panel";
 
 type ProcurementStatus = "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 type Compatibility = "CONFIRMED" | "REVIEW_REQUIRED";
@@ -30,6 +31,9 @@ type RequestSummary = {
 type SourceOrder = {
   id: string;
   number: string;
+  externalSource: string | null;
+  externalId: string | null;
+  sourceOrderDate: string | null;
   currency: string;
   processingStatus: string;
   paymentStatus: string;
@@ -119,6 +123,13 @@ function formValue(data: FormData, key: string): string {
   return String(data.get(key) ?? "").trim();
 }
 
+function formatSourceOrderDate(sourceOrderDate: string | null, createdAt: string): string {
+  if (sourceOrderDate) {
+    return new Date(sourceOrderDate).toLocaleDateString("ru-RU", { timeZone: "UTC" });
+  }
+  return new Date(createdAt).toLocaleDateString("ru-RU");
+}
+
 function statusClass(status: string): string {
   if (status === "COMPLETED" || status === "FULFILLED" || status === "ACKNOWLEDGED") return "persistent-status persistent-status--success";
   if (status === "CANCELLED" || status === "VOIDED") return "persistent-status persistent-status--muted";
@@ -155,6 +166,7 @@ export function PersistentProcurementWorkspace({
   const [notice, setNotice] = useState("");
   const [actionError, setActionError] = useState("");
   const canCreateRequests = capabilities.includes("create_procurement_requests");
+  const canImportOrders = capabilities.includes("import_source_orders");
   const canManageSuppliers = capabilities.includes("manage_suppliers");
   const canManageOffers = capabilities.includes("manage_offers");
   const canAllocate = capabilities.includes("allocate_procurement");
@@ -465,6 +477,8 @@ export function PersistentProcurementWorkspace({
         <article><span>Распределённая сумма</span><strong>{formatKopecks(totalCommittedKopecks)}</strong></article>
       </section>
 
+      {canImportOrders ? <OrderImportPanel key={organizationId} onImported={invalidateWorkspace} /> : null}
+
       <section className="persistent-panel">
         <div className="persistent-panel__heading">
           <div><p className="persistent-eyebrow">SOURCE ORDERS</p><h2>Исходные заказы организации</h2></div>
@@ -479,7 +493,7 @@ export function PersistentProcurementWorkspace({
           <div className="persistent-order-list">
             {sourceOrders.map((order) => (
               <article className="persistent-order-row" key={order.id}>
-                <div><strong>Заявка №{order.number}</strong><span>{order.itemCount} поз. · {order.currency} · {new Date(order.createdAt).toLocaleDateString("ru-RU")}</span></div>
+                <div><strong>Заявка №{order.number}</strong><span>{order.itemCount} поз. · {order.currency} · {formatSourceOrderDate(order.sourceOrderDate, order.createdAt)}{order.externalSource === "CSV_XLSX" ? " · Импорт CSV/XLSX" : ""}</span></div>
                 {order.latestCycle && (order.latestCycle.status === "DRAFT" || order.latestCycle.status === "IN_PROGRESS") ? (
                   <span className="persistent-muted">Цикл №{order.latestCycle.cycleNumber} уже {statusLabels[order.latestCycle.status].toLowerCase()}</span>
                 ) : canCreateRequests ? (

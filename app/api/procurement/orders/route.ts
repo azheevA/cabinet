@@ -27,6 +27,9 @@ export async function GET(request: Request) {
       select: {
         id: true,
         number: true,
+        externalSource: true,
+        externalId: true,
+        sourceOrderDate: true,
         currency: true,
         processingStatus: true,
         paymentStatus: true,

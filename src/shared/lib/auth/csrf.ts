@@ -37,14 +37,14 @@ export function assertSameOrigin(request: Request): void {
   }
 }
 
-export async function readJsonObject(request: Request): Promise<Record<string, unknown>> {
+export async function readJsonObject(request: Request, maxBytes = 16_384): Promise<Record<string, unknown>> {
   const contentType = request.headers.get("content-type")?.split(";", 1)[0]?.trim().toLowerCase();
   if (contentType !== "application/json") {
     throw new AuthError("Ожидается JSON-запрос", 400, "INVALID_CONTENT_TYPE");
   }
 
   const contentLength = Number(request.headers.get("content-length") ?? 0);
-  if (Number.isFinite(contentLength) && contentLength > 16_384) {
+  if (Number.isFinite(contentLength) && contentLength > maxBytes) {
     throw new AuthError("Слишком большой запрос", 400, "REQUEST_TOO_LARGE");
   }
 
@@ -58,7 +58,7 @@ export async function readJsonObject(request: Request): Promise<Record<string, u
       const { done, value } = await reader.read();
       if (done) break;
       totalBytes += value.byteLength;
-      if (totalBytes > 16_384) {
+      if (totalBytes > maxBytes) {
         await reader.cancel();
         throw new AuthError("Слишком большой запрос", 400, "REQUEST_TOO_LARGE");
       }

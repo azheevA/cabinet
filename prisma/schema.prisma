@@ -254,6 +254,11 @@ model Supplier {
 model Order {
   id                String           @id @default(uuid())
   number            String           @unique
+  externalSource      String?
+  externalId          String?
+  externalPayloadHash String?
+  externalIdentityKey String?          @unique(map: "Order_external_identity_key")
+  sourceOrderDate     DateTime?        @db.Date
   paymentStatus     PaymentStatus    @default(UNPAID)
   processingStatus  ProcessingStatus @default(RECEIVED)
   currency          String           @default("RUB")

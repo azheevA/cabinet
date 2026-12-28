@@ -1,0 +1,3 @@
+﻿externalOrderId;orderNumber;orderDate;currency;payerName;payerInn;payerKpp;payerAddress;payerEmail;payerNote;itemPosition;itemName;quantity;unit;unitPriceRub;supplierName;supplierSku;shippingEta
+BC-TEST-INGEST-001;BC-TEST-ORDER-001;2026-12-10;RUB;Тестовая компания (пример);7701234567;770101001;г. Москва, тестовый адрес 1;import-demo@example.test;Тестовый импорт, удалить после проверки;1;Труба ПВХ, DN110;3;шт;125.50;Поставщик (пример);DEMO-ITEM-001;3 рабочих дня
+BC-TEST-INGEST-001;BC-TEST-ORDER-001;2026-12-10;RUB;Тестовая компания (пример);7701234567;770101001;г. Москва, тестовый адрес 1;import-demo@example.test;Тестовый импорт, удалить после проверки;2;Муфта ПВХ DN110;2;шт;40.25;Поставщик (пример);DEMO-ITEM-002;3 рабочих дня

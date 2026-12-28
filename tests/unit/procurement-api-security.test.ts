@@ -58,6 +58,11 @@ describe("procurement authorization policy", () => {
     expect(hasCapability("BUYER", "allocate_procurement")).toBe(true);
     expect(hasCapability("BUYER", "create_procurement_requests")).toBe(true);
     expect(hasCapability("PROCUREMENT_MANAGER", "create_procurement_requests")).toBe(true);
+    expect(hasCapability("OWNER", "import_source_orders")).toBe(true);
+    expect(hasCapability("ADMIN", "import_source_orders")).toBe(true);
+    expect(hasCapability("PROCUREMENT_MANAGER", "import_source_orders")).toBe(true);
+    expect(hasCapability("BUYER", "import_source_orders")).toBe(false);
+    expect(hasCapability("VIEWER", "import_source_orders")).toBe(false);
     expect(hasCapability("VIEWER", "create_procurement_requests")).toBe(false);
     expect(hasCapability("BUYER", "manage_offers")).toBe(false);
     expect(hasCapability("PROCUREMENT_MANAGER", "manage_receipts")).toBe(true);
@@ -139,6 +144,17 @@ describe("procurement API input boundary", () => {
     });
     await expect(readProcurementBody(request, ["name"]))
       .rejects.toMatchObject({ code: "UNKNOWN_FIELD", status: 400 });
+  });
+
+  it("allows a bounded larger JSON body when a route explicitly raises its limit", async () => {
+    const rows = Array.from({ length: 240 }, (_, index) => [String(index), "x".repeat(100)]);
+    const request = new Request("http://localhost/api/procurement/orders/import/preview", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ rows }),
+    });
+    await expect(readProcurementBody(request, ["rows"], 64 * 1024))
+      .resolves.toMatchObject({ rows });
   });
 
   it("validates resource identifiers and bounded integer values", () => {

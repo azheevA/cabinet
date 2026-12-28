@@ -20,6 +20,10 @@ All reads use explicit `organizationId` filters. Resource lookups by id use both
 | Suppliers | `POST /api/procurement/suppliers` | `manage_suppliers` | Create supplier under session tenant. |
 | Supplier | `GET /api/procurement/suppliers/:supplierId` | `view_procurement` | Tenant-scoped lookup. |
 | Supplier | `PATCH /api/procurement/suppliers/:supplierId` | `manage_suppliers` | Update contact/identity data; no delete endpoint because commercial history uses RESTRICT relations. |
+| Source orders | `GET /api/procurement/orders` | `view_procurement` | Lists non-demo source Orders in the active tenant. |
+| Order import | `GET /api/procurement/orders/import/template` | `import_source_orders` | Downloads the CSV template; no database write. |
+| Order import | `POST /api/procurement/orders/import/preview` | `import_source_orders` | Server-side validation and duplicate/conflict classification; read-only. |
+| Order import | `POST /api/procurement/orders/import` | `import_source_orders` | Atomic tenant-scoped import of new Orders, Payers and OrderItems; exact replays are skipped and changed payloads conflict. |
 | Requests | `GET /api/procurement/requests` | `view_procurement` | Tenant-filtered cycle list. |
 | Request | `GET /api/procurement/requests/:requestId` | `view_procurement` | Tenant-scoped request, items, offers, latest revisions and allocations. |
 | Offers | `GET /api/procurement/offers` | `view_procurement` | Optional request-item filter. |
@@ -57,8 +61,8 @@ No unauthenticated procurement routes are added. The public demo order remains r
 
 - `OWNER`: all capabilities.
 - `ADMIN`: operational and member-management capabilities, but not `manage_organization`.
-- `PROCUREMENT_MANAGER`: manage suppliers/offers/allocations/purchase orders/receipts and view audit; no member or organization administration. Stage 2F-A additionally grants `create_procurement_requests`.
-- `BUYER`: view orders/procurement and create/remove allocations; cannot manage suppliers, offers, purchase orders or receipts. Stage 2F-A additionally grants `create_procurement_requests`.
+- `PROCUREMENT_MANAGER`: manage suppliers/offers/allocations/purchase orders/receipts, import source Orders and view audit; no member or organization administration. Stage 2F-A grants `create_procurement_requests`; stage 2F-C adds `import_source_orders`.
+- `BUYER`: view orders/procurement and create/remove allocations; cannot import source orders or manage suppliers, offers, purchase orders or receipts. Stage 2F-A additionally grants `create_procurement_requests`.
 - `VIEWER`: read-only orders/procurement.
 
 ## Important implementation boundaries
@@ -67,5 +71,5 @@ No unauthenticated procurement routes are added. The public demo order remains r
 - The PostgreSQL triggers/functions remain authoritative for allocation limits, immutable offer revisions, purchase-order state, receipt posting/voiding and discrepancy reconciliation. Offer revision numbering is serialized on the offer row; offer withdrawal takes the same row lock used by allocation validation.
 - Supplier and offer deletion are intentionally not exposed; historical references use `ON DELETE RESTRICT`.
 - Procurement-cycle creation is intentionally outside the original 2E-D route surface. Stage 2F-A adds `POST /api/procurement/requests`, which creates a tenant-owned cycle from server-read OrderItems and requires explicit confirmation when the source order already has a previous closed cycle.
-- The public demo Procurement Workspace is not wired to these endpoints. Stage 2F-A introduces a separate authenticated `/procurement` page; the public `/` demo remains isolated. Stage 2F-B embeds receipt/discrepancy lifecycle controls inside each supplier purchase-order card.
+- The public demo Procurement Workspace is not wired to these endpoints. Stage 2F-A introduces a separate authenticated `/procurement` page; the public `/` demo remains isolated. Stage 2F-B embeds receipt/discrepancy lifecycle controls inside each supplier purchase-order card. Stage 2F-C adds manual CSV/XLSX source-order import; the contract and limits are documented in `docs/PROCUREMENT-2F-C-UPSTREAM-ORDER-IMPORT.md`.
 - Unit coverage checks the role matrix, stale membership/session revalidation, demo write restrictions and payload tenant-field rejection. The local PostgreSQL integration suite exercises tenant query override, foreign-resource IDOR, BUYER supplier/offer write denial, unauthenticated access and revoked-session rejection. The suite runs only when `DATABASE_URL` matches `localhost/127.0.0.1:5734/buyer_cabinet`. The original 2E-D package was accepted after user-side full CI 192/192. No schema change, remote database or migration command was part of this package.

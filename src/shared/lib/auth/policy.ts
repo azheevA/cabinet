@@ -5,6 +5,7 @@ export type Capability =
   | "view_orders"
   | "view_procurement"
   | "create_procurement_requests"
+  | "import_source_orders"
   | "manage_members"
   | "manage_organization"
   | "manage_suppliers"
@@ -18,6 +19,7 @@ const allCapabilities: readonly Capability[] = [
   "view_orders",
   "view_procurement",
   "create_procurement_requests",
+  "import_source_orders",
   "manage_members",
   "manage_organization",
   "manage_suppliers",
@@ -35,6 +37,7 @@ const roleCapabilities: Record<OrganizationRole, readonly Capability[]> = {
     "view_orders",
     "view_procurement",
     "create_procurement_requests",
+    "import_source_orders",
     "manage_suppliers",
     "manage_offers",
     "allocate_procurement",

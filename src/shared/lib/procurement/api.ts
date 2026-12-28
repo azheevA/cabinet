@@ -133,8 +133,9 @@ export async function writeProcurementAudit(
 export async function readProcurementBody(
   request: Request,
   allowedKeys: readonly string[],
+  maxBytes = 16_384,
 ): Promise<Record<string, unknown>> {
-  const body = await readJsonObject(request);
+  const body = await readJsonObject(request, maxBytes);
   const allowed = new Set(allowedKeys);
   for (const key of Object.keys(body)) {
     if (!allowed.has(key)) {
