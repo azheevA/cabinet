@@ -1,6 +1,6 @@
 # Procurement API authorization boundary — stage 2E-D
 
-**Status:** implementation prepared against feature commit `b588289`; automated route-level coverage has been added. User-side full CI and PostgreSQL execution remain pending.
+**Status:** completed and published in feature commit `d2b365d` (`Add protected procurement APIs`). User-confirmed local CI: 140 unit + 37 integration + 15 E2E = **192/192**; Prisma generate, TypeScript, ESLint and Next.js production build passed.
 
 ## Security contract
 
@@ -56,8 +56,8 @@ No unauthenticated procurement routes are added. The public demo order remains r
 
 - `OWNER`: all capabilities.
 - `ADMIN`: operational and member-management capabilities, but not `manage_organization`.
-- `PROCUREMENT_MANAGER`: manage suppliers/offers/allocations/purchase orders/receipts and view audit; no member or organization administration.
-- `BUYER`: view orders/procurement and create/remove allocations; cannot manage suppliers, offers, purchase orders or receipts.
+- `PROCUREMENT_MANAGER`: manage suppliers/offers/allocations/purchase orders/receipts and view audit; no member or organization administration. Stage 2F-A additionally grants `create_procurement_requests`.
+- `BUYER`: view orders/procurement and create/remove allocations; cannot manage suppliers, offers, purchase orders or receipts. Stage 2F-A additionally grants `create_procurement_requests`.
 - `VIEWER`: read-only orders/procurement.
 
 ## Important implementation boundaries
@@ -65,6 +65,6 @@ No unauthenticated procurement routes are added. The public demo order remains r
 - No schema migration is introduced by this API layer.
 - The PostgreSQL triggers/functions remain authoritative for allocation limits, immutable offer revisions, purchase-order state, receipt posting/voiding and discrepancy reconciliation. Offer revision numbering is serialized on the offer row; offer withdrawal takes the same row lock used by allocation validation.
 - Supplier and offer deletion are intentionally not exposed; historical references use `ON DELETE RESTRICT`.
-- There is no API to create procurement cycles yet; cycle creation semantics/backfill require a separate domain decision.
-- This implementation does not wire the React Procurement Workspace to these endpoints. That remains stage 2F, after this API boundary and its tests are accepted.
-- Unit coverage checks the role matrix, stale membership/session revalidation, demo write restrictions and payload tenant-field rejection. The local PostgreSQL integration suite exercises tenant query override, foreign-resource IDOR, BUYER supplier/offer write denial, unauthenticated access and revoked-session rejection. The suite runs only when `DATABASE_URL` matches `localhost/127.0.0.1:5734/buyer_cabinet`. User-side full CI must pass before this stage is considered complete. No schema change, remote database or migration command is part of this package.
+- Procurement-cycle creation is intentionally outside the original 2E-D route surface. Stage 2F-A adds `POST /api/procurement/requests`, which creates a tenant-owned cycle from server-read OrderItems and requires explicit confirmation when the source order already has a previous closed cycle.
+- The public demo Procurement Workspace is not wired to these endpoints. Stage 2F-A introduces a separate authenticated `/procurement` page; the public `/` demo remains isolated.
+- Unit coverage checks the role matrix, stale membership/session revalidation, demo write restrictions and payload tenant-field rejection. The local PostgreSQL integration suite exercises tenant query override, foreign-resource IDOR, BUYER supplier/offer write denial, unauthenticated access and revoked-session rejection. The suite runs only when `DATABASE_URL` matches `localhost/127.0.0.1:5734/buyer_cabinet`. The original 2E-D package was accepted after user-side full CI 192/192. No schema change, remote database or migration command was part of this package.

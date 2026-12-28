@@ -7,6 +7,7 @@ import { useRouter } from "next/navigation";
 type SessionResponse = {
   authenticated?: boolean;
   user?: { name: string; email: string };
+  capabilities?: string[];
 };
 
 export function AuthNavigation() {
@@ -40,6 +41,7 @@ export function AuthNavigation() {
 
   return (
     <div className="topbar__auth-nav">
+      {session.capabilities?.includes("view_procurement") ? <Link className="topbar__login-link" href="/procurement">Закупки</Link> : null}
       <Link className="topbar__login-link" href="/account" title={session.user?.email}>Аккаунт</Link>
       <button className="topbar__logout" type="button" onClick={() => void logout()}>Выйти</button>
     </div>

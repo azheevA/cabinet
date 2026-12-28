@@ -56,12 +56,25 @@ describe("procurement authorization policy", () => {
     expect(hasCapability("VIEWER", "view_procurement")).toBe(true);
     expect(hasCapability("VIEWER", "manage_suppliers")).toBe(false);
     expect(hasCapability("BUYER", "allocate_procurement")).toBe(true);
+    expect(hasCapability("BUYER", "create_procurement_requests")).toBe(true);
+    expect(hasCapability("PROCUREMENT_MANAGER", "create_procurement_requests")).toBe(true);
+    expect(hasCapability("VIEWER", "create_procurement_requests")).toBe(false);
     expect(hasCapability("BUYER", "manage_offers")).toBe(false);
     expect(hasCapability("PROCUREMENT_MANAGER", "manage_receipts")).toBe(true);
     expect(hasCapability("PROCUREMENT_MANAGER", "manage_members")).toBe(false);
     expect(hasCapability("ADMIN", "manage_members")).toBe(true);
     expect(hasCapability("ADMIN", "manage_organization")).toBe(false);
     expect(capabilitiesForRole("OWNER")).toContain("manage_organization");
+  });
+
+  it("rejects a server context whose active organization differs from its membership", async () => {
+    const tx = makeTx();
+    await expect(lockProcurementActor(
+      tx,
+      { ...actor, activeOrganizationId: "99999999-9999-4999-8999-999999999999" },
+      "view_procurement",
+    )).rejects.toMatchObject({ status: 401, code: "SESSION_ORGANIZATION_MISMATCH" });
+    expect(tx.$queryRaw).not.toHaveBeenCalled();
   });
 
   it("re-reads active membership and role after taking the organization lock", async () => {

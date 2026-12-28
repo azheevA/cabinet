@@ -235,3 +235,10 @@ test.describe("procurement reset controls", () => {
     await expect(workspace.getByRole("button", { name: "Режим менеджера · демо" })).toBeVisible();
   });
 });
+
+
+test("persistent procurement workspace requires an authenticated organization session", async ({ page }) => {
+  await page.goto("/procurement");
+  await expect(page).toHaveURL(/\/login$/);
+  await expect(page.getByRole("heading", { name: "Войти в кабинет" })).toBeVisible();
+});

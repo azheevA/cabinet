@@ -4,6 +4,7 @@ import { AuthError } from "./errors";
 export type Capability =
   | "view_orders"
   | "view_procurement"
+  | "create_procurement_requests"
   | "manage_members"
   | "manage_organization"
   | "manage_suppliers"
@@ -16,6 +17,7 @@ export type Capability =
 const allCapabilities: readonly Capability[] = [
   "view_orders",
   "view_procurement",
+  "create_procurement_requests",
   "manage_members",
   "manage_organization",
   "manage_suppliers",
@@ -32,6 +34,7 @@ const roleCapabilities: Record<OrganizationRole, readonly Capability[]> = {
   PROCUREMENT_MANAGER: [
     "view_orders",
     "view_procurement",
+    "create_procurement_requests",
     "manage_suppliers",
     "manage_offers",
     "allocate_procurement",
@@ -39,7 +42,7 @@ const roleCapabilities: Record<OrganizationRole, readonly Capability[]> = {
     "manage_receipts",
     "view_audit_log",
   ],
-  BUYER: ["view_orders", "view_procurement", "allocate_procurement"],
+  BUYER: ["view_orders", "view_procurement", "create_procurement_requests", "allocate_procurement"],
   VIEWER: ["view_orders", "view_procurement"],
 };
 
