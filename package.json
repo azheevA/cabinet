@@ -8,7 +8,7 @@
     "dev": "next dev --hostname 0.0.0.0",
     "build": "bun run db:generate && bun run build:next",
     "start": "next start --hostname 0.0.0.0",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "lint": "eslint app src tests prisma --max-warnings=0",
     "test": "vitest run",
     "test:unit": "vitest run tests/unit",
