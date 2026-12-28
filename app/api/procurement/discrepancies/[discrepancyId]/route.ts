@@ -79,3 +79,54 @@ export async function PATCH(request: Request, route: { params: Promise<{ discrep
     return procurementErrorResponse(error, "Resolve supplier discrepancy");
   }
 }
+
+export async function DELETE(request: Request, route: { params: Promise<{ discrepancyId: string }> }) {
+  try {
+    assertSameOrigin(request);
+    const actor = await requireProcurementActor(request, "manage_receipts");
+    const { discrepancyId: rawId } = await route.params;
+    const discrepancyId = requiredId(rawId, "discrepancyId");
+
+    const result = await prisma.$transaction(async (tx) => {
+      await lockProcurementActor(tx, actor, "manage_receipts", { write: true });
+      const current = await tx.supplierDiscrepancy.findFirst({
+        where: { id: discrepancyId, organizationId: actor.activeMembership.organizationId },
+        select: {
+          id: true,
+          kind: true,
+          quantity: true,
+          supplierReceiptId: true,
+          supplierPurchaseOrderId: true,
+          receiptItem: { select: { receipt: { select: { status: true } } } },
+        },
+      });
+      if (!current) return null;
+      if (current.receiptItem.receipt.status !== "DRAFT") return "NOT_DRAFT" as const;
+
+      const deleted = await tx.supplierDiscrepancy.deleteMany({
+        where: {
+          id: discrepancyId,
+          organizationId: actor.activeMembership.organizationId,
+          supplierReceiptId: current.supplierReceiptId,
+        },
+      });
+      if (deleted.count !== 1) return null;
+      await writeProcurementAudit(tx, actor, "SUPPLIER_DISCREPANCY_REMOVED_FROM_DRAFT", {
+        discrepancyId,
+        receiptId: current.supplierReceiptId,
+        purchaseOrderId: current.supplierPurchaseOrderId,
+        kind: current.kind,
+        quantity: current.quantity,
+      });
+      return { discrepancyId };
+    });
+
+    if (result === null) return procurementJson({ message: "Расхождение не найдено" }, 404);
+    if (result === "NOT_DRAFT") {
+      return procurementJson({ message: "Расхождение можно удалить только до проведения поступления", code: "RECEIPT_NOT_DRAFT" }, 409);
+    }
+    return procurementJson({ deleted: true, discrepancyId: result.discrepancyId });
+  } catch (error) {
+    return procurementErrorResponse(error, "Remove discrepancy from supplier receipt draft");
+  }
+}

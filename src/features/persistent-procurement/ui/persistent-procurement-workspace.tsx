@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Link from "next/link";
 import type { Capability } from "@/shared/lib/auth/policy";
 import { formatKopecks, parseOptionalInteger, parseRublesToKopecks, procurementApi } from "../api/client";
+import { PurchaseOrderReceipts } from "./purchase-order-receipts";
 
 type ProcurementStatus = "DRAFT" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
 type Compatibility = "CONFIRMED" | "REVIEW_REQUIRED";
@@ -158,6 +159,8 @@ export function PersistentProcurementWorkspace({
   const canManageOffers = capabilities.includes("manage_offers");
   const canAllocate = capabilities.includes("allocate_procurement");
   const canManagePurchaseOrders = capabilities.includes("manage_purchase_orders");
+  const canManageReceipts = capabilities.includes("manage_receipts");
+  const canViewAuditLog = capabilities.includes("view_audit_log");
 
   const requestsQuery = useQuery({
     queryKey: ["persistent-procurement", organizationId, "requests"],
@@ -663,11 +666,17 @@ export function PersistentProcurementWorkspace({
                   {canManagePurchaseOrders && purchaseOrder.status === "DRAFT" ? <button className="persistent-button" type="button" disabled={Boolean(pendingAction)} onClick={() => void transitionPurchaseOrder(purchaseOrder.id, "ISSUED")}>Отметить отправленным поставщику</button> : null}
                   {canManagePurchaseOrders && purchaseOrder.status === "ISSUED" ? <button className="persistent-button" type="button" disabled={Boolean(pendingAction)} onClick={() => void transitionPurchaseOrder(purchaseOrder.id, "ACKNOWLEDGED")}>Подтвердить принятие поставщиком</button> : null}
                   {canManagePurchaseOrders && !purchaseOrder.supplierReference ? <form className="persistent-inline-form" onSubmit={(event) => void recordSupplierReference(event, purchaseOrder.id)}><label>Номер заказа у поставщика<input name="supplierReference" required maxLength={120} /></label><button className="persistent-button" type="submit" disabled={Boolean(pendingAction)}>Сохранить номер</button></form> : purchaseOrder.supplierReference ? <p className="persistent-muted">Номер у поставщика: {purchaseOrder.supplierReference}</p> : null}
+                  <PurchaseOrderReceipts
+                    organizationId={organizationId}
+                    purchaseOrder={purchaseOrder}
+                    canManageReceipts={canManageReceipts}
+                    canViewAuditLog={canViewAuditLog}
+                    onChanged={invalidateWorkspace}
+                  />
                 </article>
               ))}
             </div>
           )}
-          <p className="persistent-muted">Управление поступлениями и расхождениями будет подключено в следующей части 2F.</p>
         </article>
       </section>
     </main>

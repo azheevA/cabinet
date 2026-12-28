@@ -100,14 +100,54 @@ export async function POST(request: Request, route: { params: Promise<{ purchase
 
     const result = await prisma.$transaction(async (tx) => {
       await lockProcurementActor(tx, actor, "manage_receipts", { write: true });
-      const purchaseOrder = await tx.supplierPurchaseOrder.findFirst({
-        where: { id: purchaseOrderId, organizationId: actor.activeMembership.organizationId },
-        select: { id: true, status: true },
+      const organizationId = actor.activeMembership.organizationId;
+      const replayReceipt = async (existing: { supplierPurchaseOrderId: string }) => {
+        if (existing.supplierPurchaseOrderId !== purchaseOrderId) return "KEY_CONFLICT" as const;
+        const correlationId = newCorrelationId();
+        const rows = await tx.$queryRaw<ReceiptCreateRow[]>`
+          SELECT * FROM "create_supplier_receipt"(
+            ${organizationId}, ${purchaseOrderId}, ${idempotencyKey},
+            ${supplierDocumentNumber}, ${receivedAt}::timestamp, ${note}, ${actor.userId}, ${correlationId}
+          )
+        `;
+        const replay = rows[0];
+        if (!replay) throw new Error("RECEIPT_CREATE_RETURNED_NO_ROW");
+        await writeProcurementAudit(tx, actor, "SUPPLIER_RECEIPT_CREATE_REPLAYED", {
+          receiptId: replay.receiptId, receiptNumber: replay.receiptNumber, purchaseOrderId,
+          lineCount: 0, correlationId,
+        });
+        return replay;
+      };
+      const existingReceipt = await tx.supplierReceipt.findUnique({
+        where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } },
+        select: { supplierPurchaseOrderId: true },
       });
-      if (!purchaseOrder) return null;
+
+      // A retry must replay the original result even after that receipt has been
+      // posted and the remaining quantity on the purchase order has changed.
+      if (existingReceipt) return replayReceipt(existingReceipt);
+
+      // Serialize outstanding-quantity snapshots with receipt posting and other
+      // receipt creation for the same purchase order. After waiting for this
+      // lock, recheck idempotency: an identical concurrent request may have won
+      // the lock and committed while this transaction was waiting.
+      const purchaseOrderRows = await tx.$queryRaw<Array<{ id: string; status: string }>>`
+        SELECT "id", "status" FROM "SupplierPurchaseOrder"
+         WHERE "id" = ${purchaseOrderId} AND "organizationId" = ${organizationId}
+         FOR UPDATE
+      `;
+      if (purchaseOrderRows.length !== 1) return null;
+      const concurrentReplay = await tx.supplierReceipt.findUnique({
+        where: { organizationId_idempotencyKey: { organizationId, idempotencyKey } },
+        select: { supplierPurchaseOrderId: true },
+      });
+      if (concurrentReplay) return replayReceipt(concurrentReplay);
+      if (!["ACKNOWLEDGED", "PARTIALLY_FULFILLED"].includes(purchaseOrderRows[0].status)) {
+        return "PO_NOT_RECEIVABLE" as const;
+      }
       const orderItems = await tx.supplierPurchaseOrderItem.findMany({
         where: {
-          organizationId: actor.activeMembership.organizationId,
+          organizationId,
           supplierPurchaseOrderId: purchaseOrderId,
           id: { in: parsedItems.map((item) => item.supplierPurchaseOrderItemId) },
         },
@@ -115,23 +155,52 @@ export async function POST(request: Request, route: { params: Promise<{ purchase
       });
       if (orderItems.length !== parsedItems.length) return null;
       const itemById = new Map(orderItems.map((item) => [item.id, item]));
+      const previousPostedItems = await tx.supplierReceiptItem.findMany({
+        where: {
+          organizationId,
+          supplierPurchaseOrderId: purchaseOrderId,
+          supplierPurchaseOrderItemId: { in: parsedItems.map((item) => item.supplierPurchaseOrderItemId) },
+          receipt: { is: { status: "POSTED" } },
+        },
+        select: { supplierPurchaseOrderItemId: true, receivedQuantity: true },
+      });
+      const previouslyReceived = new Map<string, number>();
+      for (const previous of previousPostedItems) {
+        previouslyReceived.set(
+          previous.supplierPurchaseOrderItemId,
+          (previouslyReceived.get(previous.supplierPurchaseOrderItemId) ?? 0) + previous.receivedQuantity,
+        );
+      }
+      const draftReservations = await tx.supplierReceiptItem.findMany({
+        where: {
+          organizationId,
+          supplierPurchaseOrderId: purchaseOrderId,
+          supplierPurchaseOrderItemId: { in: parsedItems.map((item) => item.supplierPurchaseOrderItemId) },
+          receipt: { is: { status: "DRAFT" } },
+        },
+        select: { supplierPurchaseOrderItemId: true },
+      });
+      if (draftReservations.length > 0) {
+        throw new Error("RECEIPT_LINE_RESERVED_BY_DRAFT");
+      }
+
+      const outstandingByItem = new Map<string, number>();
       for (const item of parsedItems) {
         const orderItem = itemById.get(item.supplierPurchaseOrderItemId);
-        if (!orderItem || item.receivedQuantity > orderItem.quantity) {
+        if (!orderItem) return null;
+        const outstanding = orderItem.quantity - (previouslyReceived.get(item.supplierPurchaseOrderItemId) ?? 0);
+        if (outstanding <= 0) throw new Error("PURCHASE_ORDER_ITEM_ALREADY_FULFILLED");
+        if (item.receivedQuantity > outstanding) {
           throw new Error("RECEIVED_QUANTITY_EXCEEDS_EXPECTED");
         }
+        outstandingByItem.set(item.supplierPurchaseOrderItemId, outstanding);
       }
+
       const correlationId = newCorrelationId();
       const rows = await tx.$queryRaw<ReceiptCreateRow[]>`
         SELECT * FROM "create_supplier_receipt"(
-          ${actor.activeMembership.organizationId},
-          ${purchaseOrderId},
-          ${idempotencyKey},
-          ${supplierDocumentNumber},
-          ${receivedAt}::timestamp,
-          ${note},
-          ${actor.userId},
-          ${correlationId}
+          ${organizationId}, ${purchaseOrderId}, ${idempotencyKey},
+          ${supplierDocumentNumber}, ${receivedAt}::timestamp, ${note}, ${actor.userId}, ${correlationId}
         )
       `;
       const receipt = rows[0];
@@ -139,11 +208,11 @@ export async function POST(request: Request, route: { params: Promise<{ purchase
       if (receipt.created) {
         await tx.supplierReceiptItem.createMany({
           data: parsedItems.map((item) => ({
-            organizationId: actor.activeMembership.organizationId,
+            organizationId,
             supplierReceiptId: receipt.receiptId,
             supplierPurchaseOrderId: purchaseOrderId,
             supplierPurchaseOrderItemId: item.supplierPurchaseOrderItemId,
-            expectedQuantity: itemById.get(item.supplierPurchaseOrderItemId)!.quantity,
+            expectedQuantity: outstandingByItem.get(item.supplierPurchaseOrderItemId)!,
             receivedQuantity: item.receivedQuantity,
             acceptedQuantity: item.acceptedQuantity,
             rejectedQuantity: item.rejectedQuantity,
@@ -158,13 +227,25 @@ export async function POST(request: Request, route: { params: Promise<{ purchase
       return receipt;
     });
     if (!result) return procurementJson({ message: "Заказ поставщику или одна из его строк не найдены" }, 404);
+    if (result === "KEY_CONFLICT") {
+      return procurementJson({ message: "Ключ идемпотентности уже использован для другого заказа", code: "IDEMPOTENCY_KEY_CONFLICT" }, 409);
+    }
+    if (result === "PO_NOT_RECEIVABLE") {
+      return procurementJson({ message: "Поступление возможно только по подтверждённому или частично исполненному заказу", code: "PURCHASE_ORDER_NOT_RECEIVABLE" }, 409);
+    }
     return procurementJson({ receipt: result }, result.created ? 201 : 200);
   } catch (error) {
     if (error instanceof Error && /^(INVALID_RECEIPT_ITEM_|INVALID_RECEIPT_ITEM_FIELD_|INVALID_RECEIPT_ITEM_BALANCE_)/.test(error.message)) {
       return procurementJson({ message: "Некорректная строка поступления", code: "INVALID_RECEIPT_ITEM" }, 400);
     }
     if (error instanceof Error && error.message === "RECEIVED_QUANTITY_EXCEEDS_EXPECTED") {
-      return procurementJson({ message: "Полученное количество превышает количество в заказе", code: "RECEIVED_QUANTITY_EXCEEDS_EXPECTED" }, 400);
+      return procurementJson({ message: "Полученное количество превышает оставшееся количество по заказу", code: "RECEIVED_QUANTITY_EXCEEDS_EXPECTED" }, 400);
+    }
+    if (error instanceof Error && error.message === "PURCHASE_ORDER_ITEM_ALREADY_FULFILLED") {
+      return procurementJson({ message: "По выбранной строке заказа больше нет ожидаемого количества", code: "PURCHASE_ORDER_ITEM_ALREADY_FULFILLED" }, 409);
+    }
+    if (error instanceof Error && error.message === "RECEIPT_LINE_RESERVED_BY_DRAFT") {
+      return procurementJson({ message: "Эта строка уже включена в другой черновик поступления. Проведите или аннулируйте его перед созданием нового.", code: "RECEIPT_LINE_RESERVED_BY_DRAFT" }, 409);
     }
     return procurementErrorResponse(error, "Create supplier receipt");
   }

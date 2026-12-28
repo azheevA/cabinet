@@ -49,6 +49,7 @@ All reads use explicit `organizationId` filters. Resource lookups by id use both
 | Discrepancies | `GET /api/procurement/receipts/:receiptId/discrepancies` | `view_procurement` | Receipt ownership verified first. |
 | Discrepancies | `POST /api/procurement/receipts/:receiptId/discrepancies` | `manage_receipts` | Can only be recorded on draft receipts; database trigger creates the PO event. |
 | Discrepancy | `PATCH /api/procurement/discrepancies/:discrepancyId` | `manage_receipts` | One-time resolve/waive transition; DB trigger owns immutable history. |
+| Discrepancy | `DELETE /api/procurement/discrepancies/:discrepancyId` | `manage_receipts` | Removes an incorrectly entered discrepancy only while the parent receipt is still DRAFT; records a security audit event. Posted discrepancy facts are never deleted. |
 
 No unauthenticated procurement routes are added. The public demo order remains read-only and is not a procurement tenant context.
 
@@ -66,5 +67,5 @@ No unauthenticated procurement routes are added. The public demo order remains r
 - The PostgreSQL triggers/functions remain authoritative for allocation limits, immutable offer revisions, purchase-order state, receipt posting/voiding and discrepancy reconciliation. Offer revision numbering is serialized on the offer row; offer withdrawal takes the same row lock used by allocation validation.
 - Supplier and offer deletion are intentionally not exposed; historical references use `ON DELETE RESTRICT`.
 - Procurement-cycle creation is intentionally outside the original 2E-D route surface. Stage 2F-A adds `POST /api/procurement/requests`, which creates a tenant-owned cycle from server-read OrderItems and requires explicit confirmation when the source order already has a previous closed cycle.
-- The public demo Procurement Workspace is not wired to these endpoints. Stage 2F-A introduces a separate authenticated `/procurement` page; the public `/` demo remains isolated.
+- The public demo Procurement Workspace is not wired to these endpoints. Stage 2F-A introduces a separate authenticated `/procurement` page; the public `/` demo remains isolated. Stage 2F-B embeds receipt/discrepancy lifecycle controls inside each supplier purchase-order card.
 - Unit coverage checks the role matrix, stale membership/session revalidation, demo write restrictions and payload tenant-field rejection. The local PostgreSQL integration suite exercises tenant query override, foreign-resource IDOR, BUYER supplier/offer write denial, unauthenticated access and revoked-session rejection. The suite runs only when `DATABASE_URL` matches `localhost/127.0.0.1:5734/buyer_cabinet`. The original 2E-D package was accepted after user-side full CI 192/192. No schema change, remote database or migration command was part of this package.
